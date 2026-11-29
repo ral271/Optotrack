@@ -323,6 +323,13 @@
           <span class="sidebar-label hidden truncate">Expenses & HSA</span>
         </button>
 
+        <button id="sidebarDriveBtn" onclick="window.navigatePage('pageDrive')" title="Google Drive Tax Explorer" class="w-full flex items-center gap-3.5 p-2.5 rounded-xl text-xs font-semibold text-indigo-400 hover:text-white hover:bg-indigo-500/15 transition">
+          <svg class="w-5 h-5 shrink-0 mx-auto md:mx-0" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z"/>
+          </svg>
+          <span class="sidebar-label hidden truncate">Drive Explorer</span>
+        </button>
+
         <button onclick="window.openSettingsModal()" title="Settings, Exports & Backups" class="w-full flex items-center gap-3.5 p-2.5 rounded-xl text-xs font-semibold text-slate-400 hover:text-white hover:bg-slate-800/60 transition">
           <svg class="w-5 h-5 shrink-0 mx-auto md:mx-0" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/>
@@ -1036,6 +1043,28 @@
         </div>
       </main>
 
+      <!-- PAGE 5: DEDICATED GOOGLE DRIVE TAX FOLDER EXPLORER -->
+      <main id="pageDrive" class="hidden max-w-7xl xl:max-w-[90%] 2xl:max-w-[1680px] w-full mx-auto px-3 sm:px-6 py-6 space-y-5">
+        <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-6 shadow-sm space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-4">
+            <div>
+              <h2 class="text-xl sm:text-2xl font-extrabold flex items-center gap-2"><span>📁</span><span>Google Drive Tax Explorer</span></h2>
+              <p id="driveExplorerPathLbl" class="mono text-xs text-slate-500 mt-0.5">OptoTrack / 2026 Tax Receipts / Expenses</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <div class="inline-flex rounded-lg p-0.5 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-bold text-xs">
+                <button type="button" id="expFolderBtn_Expenses" onclick="window.selectDriveExplorerSubfolder('Expenses')" class="px-3 py-1.5 rounded-md transition">Expenses</button>
+                <button type="button" id="expFolderBtn_Income" onclick="window.selectDriveExplorerSubfolder('Income')" class="px-3 py-1.5 rounded-md transition">Income</button>
+                <button type="button" id="expFolderBtn_Reports" onclick="window.selectDriveExplorerSubfolder('Reports')" class="px-3 py-1.5 rounded-md transition">Reports</button>
+              </div>
+              <button type="button" onclick="window.refreshDriveExplorer(true)" class="px-3.5 py-2 rounded-xl font-bold text-xs bg-sky-600 hover:bg-sky-500 text-white shadow-sm transition">🔄 Sync / Browse Drive</button>
+            </div>
+          </div>
+          <div id="driveExplorerStatus" class="text-xs text-slate-500">Click <b>Sync / Browse Drive</b> to view files inside your <span class="mono">OptoTrack</span> tax-year folders.</div>
+          <div id="driveExplorerFileList" class="space-y-2"></div>
+        </div>
+      </main>
+
     </div><!-- END MAIN CONTENT COLUMN -->
 
     <!-- MOBILE BOTTOM NAVIGATION BAR -->
@@ -1250,7 +1279,7 @@
     </div>
   </div>
 
-  <!-- ITEMIZED PROFESSIONAL EXPENSES, MULTI-INSURER HSA TRACKER, RECEIPT VAULT & DRIVE FILE EXPLORER -->
+  <!-- ITEMIZED PROFESSIONAL EXPENSES, MULTI-INSURER HSA TRACKER & RECEIPT VAULT -->
   <div id="expensesModal" onclick="if(event.target===this) window.closeExpensesModal()" class="fixed inset-0 z-50 hidden bg-slate-950/80 flex items-center justify-center px-3 sm:px-4 safe-top-modal">
     <div class="modal-scroll-pane bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 max-w-4xl w-full p-4 sm:p-6 space-y-5 max-h-[90vh] overflow-y-auto shadow-2xl">
       <div class="flex items-start justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-3.5">
@@ -1258,31 +1287,11 @@
           <div class="flex flex-wrap items-center gap-2">
             <span class="text-xl">🧾</span>
             <h3 class="font-extrabold text-lg sm:text-xl">Expenses, HSA & Receipt Vault (<span id="expModalYearLbl">2026</span>)</h3>
-            <button type="button" id="toggleDriveExplorerBtn" onclick="window.toggleDriveExplorerSection()" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-sky-500/15 text-sky-500 hover:bg-sky-600 hover:text-white border border-sky-500/30 transition">📁 Drive File Explorer</button>
+            <button type="button" id="syncExpensesDriveBtn" onclick="window.triggerManualDriveBackup()" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-sky-500/15 text-sky-500 hover:bg-sky-600 hover:text-white border border-sky-500/30 transition">☁️ Sync to Drive</button>
           </div>
           <p class="text-xs text-slate-500 mt-0.5">Typeahead autofill, duplicate recurring entries, receipt attachments with PDF appendix, and auto tax-year Google Drive folders.</p>
         </div>
         <button type="button" onclick="window.closeExpensesModal()" class="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-400 hover:text-white flex items-center justify-center font-bold shrink-0">✕</button>
-      </div>
-
-      <!-- BUILT-IN MINI GOOGLE DRIVE FILE EXPLORER -->
-      <div id="driveExplorerSection" class="hidden p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-sky-500/30 space-y-3 text-xs">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <span class="font-extrabold text-sky-500 uppercase text-[11px] block">Google Drive Tax Folder Explorer</span>
-            <span id="driveExplorerPathLbl" class="mono text-[11px] text-slate-500">OptoTrack / 2026 Tax Receipts / Expenses</span>
-          </div>
-          <div class="flex flex-wrap items-center gap-1.5">
-            <div class="inline-flex rounded-lg p-0.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-bold text-[11px]">
-              <button type="button" id="expFolderBtn_Expenses" onclick="window.selectDriveExplorerSubfolder('Expenses')" class="px-2.5 py-1 rounded-md transition">Expenses</button>
-              <button type="button" id="expFolderBtn_Income" onclick="window.selectDriveExplorerSubfolder('Income')" class="px-2.5 py-1 rounded-md transition">Income</button>
-              <button type="button" id="expFolderBtn_Reports" onclick="window.selectDriveExplorerSubfolder('Reports')" class="px-2.5 py-1 rounded-md transition">Reports</button>
-            </div>
-            <button type="button" onclick="window.refreshDriveExplorer(true)" class="px-2.5 py-1.5 rounded-lg font-bold bg-sky-600 hover:bg-sky-500 text-white transition">🔄 Sync / Browse Drive</button>
-          </div>
-        </div>
-        <div id="driveExplorerStatus" class="text-[11px] text-slate-500">Click <b>Sync / Browse Drive</b> to view files inside your <span class="mono">OptoTrack</span> tax-year folders.</div>
-        <div id="driveExplorerFileList" class="space-y-1.5 max-h-52 overflow-y-auto pr-1"></div>
       </div>
 
       <!-- HSA Progress Bar & Direct HSA PDF Export -->
@@ -1693,6 +1702,10 @@
           <span class="flex items-center gap-3"><span class="text-base">🧾</span><span>Expenses, HSA & Receipt Vault</span></span>
           <span>→</span>
         </button>
+        <button onclick="window.closeMobileMoreSheet(); window.navigatePage('pageDrive');" class="w-full p-3.5 rounded-xl bg-indigo-500/10 border border-indigo-500/30 text-indigo-500 flex items-center justify-between font-bold">
+          <span class="flex items-center gap-3"><span class="text-base">📁</span><span>Google Drive Tax Explorer</span></span>
+          <span>→</span>
+        </button>
         <button onclick="window.closeMobileMoreSheet(); window.openSettingsModal();" class="w-full p-3.5 rounded-xl bg-slate-100 dark:bg-slate-800/80 hover:bg-slate-200 dark:hover:bg-slate-800 flex items-center justify-between font-semibold">
           <span class="flex items-center gap-3"><span class="text-base">⚙️</span><span>Settings, Insurers, Shift Hours & Backups</span></span>
           <span class="text-slate-400">→</span>
@@ -2091,7 +2104,8 @@
       </div>
     </div>
   </div>
-<!-- RECORD BASELINE MODAL -->
+
+  <!-- RECORD BASELINE MODAL -->
   <div id="recordModal" class="fixed inset-0 z-50 hidden bg-slate-950/80 flex items-center justify-center px-4 safe-top-modal">
     <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 max-w-sm w-full p-5 space-y-4">
       <div class="flex justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
@@ -2349,8 +2363,7 @@
       <div id="authErrorMsg" class="hidden p-2.5 rounded-lg bg-rose-500/10 text-rose-400 text-xs"></div>
     </div>
   </div>
-
-  <script type="module">
+<script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
     import { getAuth, setPersistence, browserSessionPersistence, signInWithPopup, GoogleAuthProvider, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
     import { getFirestore, doc, setDoc, getDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
@@ -4159,6 +4172,7 @@
         state.currentYear = sortedYears[targetIdx];
         showAllYearLogs = false;
         saveAndRender();
+        if (activePage === 'pageDrive') window.refreshDriveExplorer(false);
       }
     };
     window.openYearPickerModal = () => {
@@ -4175,6 +4189,7 @@
       showAllYearLogs = false;
       window.closeYearPickerModal();
       saveAndRender();
+      if (activePage === 'pageDrive') window.refreshDriveExplorer(false);
     };
     window.openAddYearFromPicker = () => {
       window.closeYearPickerModal();
@@ -4187,21 +4202,31 @@
 
     window.navigatePage = (pageId) => {
       activePage = pageId;
-      ['pageDashboard', 'pageRecords', 'pageCharts', 'pageCalendar'].forEach(p => {
+      ['pageDashboard', 'pageRecords', 'pageCharts', 'pageCalendar', 'pageDrive'].forEach(p => {
         const el = document.getElementById(p);
         if (el) {
           el.classList.toggle('hidden', p !== pageId);
           el.classList.toggle('block', p === pageId);
         }
       });
-      const titles = { pageDashboard: 'Dashboard', pageRecords: 'Records & Milestones', pageCharts: 'Charts & Trends', pageCalendar: 'Calendar & Schedule' };
+      const titles = { pageDashboard: 'Dashboard', pageRecords: 'Records & Milestones', pageCharts: 'Charts & Trends', pageCalendar: 'Calendar & Schedule', pageDrive: 'Google Drive Explorer' };
       document.getElementById('headerSubtitle').textContent = titles[pageId] || 'Dashboard';
       document.getElementById('centeredYearBar').classList.toggle('hidden', pageId === 'pageRecords');
-      document.getElementById('globalTopControlBar').classList.toggle('hidden', pageId === 'pageRecords' || pageId === 'pageCalendar');
+      document.getElementById('globalTopControlBar').classList.toggle('hidden', pageId === 'pageRecords' || pageId === 'pageCalendar' || pageId === 'pageDrive');
       document.getElementById('dashboardWidgetAdder').classList.toggle('hidden', pageId !== 'pageDashboard');
       document.getElementById('chartsPageWidgetAdder')?.classList.toggle('hidden', pageId !== 'pageCharts');
 
+      const driveBtn = document.getElementById('sidebarDriveBtn');
+      if (driveBtn) {
+        driveBtn.className = pageId === 'pageDrive'
+          ? 'w-full flex items-center gap-3.5 p-2.5 rounded-xl text-xs font-bold bg-slate-800 text-white shadow-sm transition'
+          : 'w-full flex items-center gap-3.5 p-2.5 rounded-xl text-xs font-semibold text-indigo-400 hover:text-white hover:bg-indigo-500/15 transition';
+      }
+
       renderAll();
+      if (pageId === 'pageDrive' && typeof window.refreshDriveExplorer === 'function') {
+        window.refreshDriveExplorer(false);
+      }
     };
 
     const fmtCurr = (v) => { const n = Number(v) || 0; return (n < 0 ? '-$' : '$') + Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
@@ -6475,7 +6500,7 @@ function snapshotAllRecords() {
       syncBodyModalLock();
     };
 
-    // ================= GOOGLE DRIVE AUTO TAX-YEAR FOLDERS & MINI FILE EXPLORER =================
+    // ================= GOOGLE DRIVE AUTO TAX-YEAR FOLDERS & DEDICATED FILE EXPLORER =================
     async function getOrCreateDriveFolder(folderName, parentId, token) {
       ensureLayoutsValid();
       const cacheKey = `${parentId || 'root'}::${folderName}`;
@@ -6545,18 +6570,11 @@ function snapshotAllRecords() {
     function updateDriveExplorerSubfolderButtons() {
       ['Expenses', 'Income', 'Reports'].forEach(sub => {
         const btn = document.getElementById(`expFolderBtn_${sub}`);
-        if (btn) btn.className = activeDriveExplorerSubfolder === sub ? 'px-2.5 py-1 rounded-md bg-sky-600 text-white shadow-sm transition' : 'px-2.5 py-1 rounded-md text-slate-500 dark:text-slate-400 transition';
+        if (btn) btn.className = activeDriveExplorerSubfolder === sub ? 'px-3 py-1.5 rounded-md bg-sky-600 text-white shadow-sm transition' : 'px-3 py-1.5 rounded-md text-slate-500 dark:text-slate-400 transition';
       });
       const pathLbl = document.getElementById('driveExplorerPathLbl');
       if (pathLbl) pathLbl.textContent = `OptoTrack / ${state.currentYear} Tax Receipts / ${activeDriveExplorerSubfolder}`;
     }
-
-    window.toggleDriveExplorerSection = () => {
-      const sec = document.getElementById('driveExplorerSection');
-      if (!sec) return;
-      sec.classList.toggle('hidden');
-      if (!sec.classList.contains('hidden')) { updateDriveExplorerSubfolderButtons(); window.refreshDriveExplorer(false); }
-    };
 
     window.selectDriveExplorerSubfolder = (sub) => {
       activeDriveExplorerSubfolder = sub;
@@ -6585,14 +6603,14 @@ function snapshotAllRecords() {
         const { files } = await res.json();
         if (statusEl) statusEl.textContent = `${files.length} file${files.length === 1 ? '' : 's'} in ${state.currentYear} / ${activeDriveExplorerSubfolder}`;
         listEl.innerHTML = !files.length
-          ? `<div class="text-[11px] text-slate-400 py-4 text-center border border-dashed border-slate-300 dark:border-slate-700 rounded-xl">Folder is empty. Attach receipts or generate a PDF report to populate it automatically.</div>`
+          ? `<div class="text-xs text-slate-400 py-8 text-center border border-dashed border-slate-300 dark:border-slate-700 rounded-xl">Folder is empty. Attach receipts or generate a PDF report to populate it automatically.</div>`
           : files.map(f => {
               const kb = f.size ? `${Math.max(1, Math.round(Number(f.size) / 1024))} KB` : '';
               const icon = f.mimeType === 'application/pdf' ? '📄' : '🖼️';
               const link = f.webViewLink || `https://drive.google.com/file/d/${f.id}/view`;
-              return `<div class="flex items-center justify-between gap-2 p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700">
-                <div class="min-w-0 flex items-center gap-2"><span>${icon}</span><div class="min-w-0"><div class="font-bold text-slate-800 dark:text-slate-100 truncate">${f.name}</div><div class="text-[10px] text-slate-400 mono">${kb}</div></div></div>
-                <div class="flex items-center gap-1.5 shrink-0"><a href="${link}" target="_blank" rel="noopener" class="px-2 py-1 rounded-lg bg-sky-500/15 text-sky-500 hover:bg-sky-600 hover:text-white font-bold text-[10px] transition">Open ↗</a><button type="button" onclick="window.deleteDriveExplorerFile('${f.id}')" class="px-2 py-1 rounded-lg bg-rose-500/15 text-rose-500 hover:bg-rose-500 hover:text-white font-bold text-[10px] transition">✕</button></div>
+              return `<div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+                <div class="min-w-0 flex items-center gap-2.5"><span class="text-base">${icon}</span><div class="min-w-0"><div class="font-bold text-xs text-slate-800 dark:text-slate-100 truncate">${f.name}</div><div class="text-[10px] text-slate-400 mono">${kb}</div></div></div>
+                <div class="flex items-center gap-1.5 shrink-0"><a href="${link}" target="_blank" rel="noopener" class="px-2.5 py-1 rounded-lg bg-sky-500/15 text-sky-500 hover:bg-sky-600 hover:text-white font-bold text-[11px] transition">Open ↗</a><button type="button" onclick="window.deleteDriveExplorerFile('${f.id}')" class="px-2.5 py-1 rounded-lg bg-rose-500/15 text-rose-500 hover:bg-rose-500 hover:text-white font-bold text-[11px] transition">✕</button></div>
               </div>`;
             }).join('');
       } catch (err) {
@@ -6729,6 +6747,23 @@ function snapshotAllRecords() {
         document.getElementById('expInputNote').value = entry.merchant ? (entry.note || '') : '';
       }
       document.getElementById('expFormHeaderTitle')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    };
+
+    window.duplicateIncomeLedgerEntry = (entryId) => {
+      ensureLayoutsValid();
+      const item = (state.incomeLedger || []).find(x => x.id === entryId);
+      if (!item) return;
+      editingIncomeEntryId = null;
+      window.clearPendingIncomeReceipt();
+      const nextMonthDate = addOneMonthToDateStr(item.date);
+      document.getElementById('incFormHeaderTitle').textContent = `Duplicated from ${item.date} — Adjust Date & Save`;
+      document.getElementById('incCancelEditBtn')?.classList.remove('hidden');
+      document.getElementById('incSubmitBtn').textContent = '+ Save Copy';
+      document.getElementById('incInputDate').value = nextMonthDate;
+      document.getElementById('incInputMerchant').value = item.merchant || 'Brockville Optometric Centre';
+      setFormattedInputVal('incInputAmount', item.amount || '');
+      document.getElementById('incInputNote').value = item.note || '';
+      document.getElementById('incFormHeaderTitle')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     };
 
     function getAvailableTaxYearsList(extraYear = null) {
@@ -7136,7 +7171,7 @@ function snapshotAllRecords() {
           const yrOpts = getAvailableTaxYearsList(yr);
           incContainer.innerHTML = incInfo.entries.slice().reverse().map(item => {
             const rcptBtn = item.receipt ? `<button type="button" onclick="window.previewReceiptAttachment('${item.receipt.localId || ''}', '${String(item.merchant || 'Paystub').replace(/'/g, "\\'")}', '${item.date} • ${item.receipt.fileName.replace(/'/g, "\\'")}', '${item.receipt.driveUrl || ''}')" class="px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-400 hover:bg-sky-600 hover:text-white font-bold text-[10px] transition" title="View Statement">📎</button>` : '';
-            return `<div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs"><div class="min-w-0 flex items-center gap-2 flex-wrap"><span class="mono font-bold text-slate-400">${item.date}</span><span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-500/15 text-emerald-500">${item.merchant || 'Clinic Pay'}</span><span class="font-bold mono text-emerald-500">${fmtCurr(item.amount)}</span>${rcptBtn}${item.note ? `<span class="text-slate-500 truncate">• ${item.note}</span>` : ''}</div><div class="flex items-center gap-1.5 shrink-0"><select onchange="window.reassignIncomeLedgerTaxYear(${item.id}, this.value)" class="w-20 px-1.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 mono text-[10px] font-bold" style="height:1.75rem;">${yrOpts.map(yOpt => `<option value="${yOpt}" ${String(item.taxYear) === yOpt ? 'selected' : ''}>${yOpt}</option>`).join('')}</select><button type="button" onclick="window.editIncomeLedgerEntry(${item.id})" class="text-brand-400 hover:text-brand-500 font-bold px-1">✎</button><button type="button" onclick="window.deleteIncomeLedgerEntry(${item.id})" class="text-rose-400 hover:text-rose-500 font-bold px-1">✕</button></div></div>`;
+            return `<div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs"><div class="min-w-0 flex items-center gap-2 flex-wrap"><span class="mono font-bold text-slate-400">${item.date}</span><span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-500/15 text-emerald-500">${item.merchant || 'Clinic Pay'}</span><span class="font-bold mono text-emerald-500">${fmtCurr(item.amount)}</span>${rcptBtn}${item.note ? `<span class="text-slate-500 truncate">• ${item.note}</span>` : ''}</div><div class="flex items-center gap-1.5 shrink-0"><select onchange="window.reassignIncomeLedgerTaxYear(${item.id}, this.value)" class="w-20 px-1.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 mono text-[10px] font-bold" style="height:1.75rem;">${yrOpts.map(yOpt => `<option value="${yOpt}" ${String(item.taxYear) === yOpt ? 'selected' : ''}>${yOpt}</option>`).join('')}</select><button type="button" onclick="window.duplicateIncomeLedgerEntry(${item.id})" class="text-emerald-400 hover:text-emerald-500 font-bold px-1" title="Duplicate (+1 Month)">⧉</button><button type="button" onclick="window.editIncomeLedgerEntry(${item.id})" class="text-brand-400 hover:text-brand-500 font-bold px-1" title="Edit">✎</button><button type="button" onclick="window.deleteIncomeLedgerEntry(${item.id})" class="text-rose-400 hover:text-rose-500 font-bold px-1" title="Delete">✕</button></div></div>`;
           }).join('');
         }
       }
@@ -7561,6 +7596,7 @@ function snapshotAllRecords() {
       else if (activePage === 'pageRecords') renderRecordsPage();
       else if (activePage === 'pageCharts') renderChartsPage();
       else if (activePage === 'pageCalendar') renderCalendarPage();
+      else if (activePage === 'pageDrive') updateDriveExplorerSubfolderButtons();
     }
 
     // ================= MODALS: YEAR, MONTH, QUARTER, DAILY LOG, EDIT LOG, RECORD, EXTRAS, SETTINGS, AUTH, DRIVE =================
