@@ -6484,7 +6484,7 @@ const stripYrEl = document.getElementById('calStripYearLbl');
       return res;
     }
 
-    function compressImageFileToJpeg(file, maxWidth = 1200, quality = 0.78) {
+    function compressImageFileToJpeg(file, maxWidth = 2000, quality = 0.90) {
       return new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = (ev) => {
@@ -6639,11 +6639,26 @@ const stripYrEl = document.getElementById('calStripYearLbl');
         bodyEl.innerHTML = `<div class="w-full flex flex-col items-center"><img src="${stored.dataUrl}" class="w-auto max-w-full h-auto rounded-lg shadow border border-slate-700" alt="Receipt" /></div>`;
         return;
       }
-      if (driveFileId) {
+     if (driveFileId) {
+        await ensureValidGoogleToken(false) || await ensureValidGoogleToken(true);
         await window.previewDriveFileInApp(driveFileId, title, stored?.mimeType || '', driveUrl);
         return;
       }
-      bodyEl.innerHTML = `<div class="text-xs text-slate-400 p-6 text-center">Receipt preview not found in local cache.</div>`;
+      const token = await ensureValidGoogleToken(false);
+      if (token && sub) {
+        try {
+          const folderId = await getTaxYearDriveSubfolderId(state.currentYear, 'Expenses');
+          const datePrefix = sub.split('•')[0].trim();
+          const q = encodeURIComponent(`'${folderId}' in parents and name contains '${datePrefix}' and trashed = false`);
+          const res = await fetchDriveWithAutoRefresh(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name,mimeType,webViewLink)`);
+          const { files } = res.ok ? await res.json() : { files: [] };
+          if (files && files.length > 0) {
+            await window.previewDriveFileInApp(files[0].id, files[0].name, files[0].mimeType || '', files[0].webViewLink || '');
+            return;
+          }
+        } catch (e) {}
+      }
+      bodyEl.innerHTML = `<div class="text-xs text-slate-400 p-6 text-center space-y-2"><div>Receipt not in this browser's local cache yet.</div><div>If it was uploaded on another URL/device, click <b>Sync / Browse Drive</b> in the Drive Explorer tab first so OptoTrack can pull it from Google Drive.</div></div>`;
     };
 
     window.previewDriveFileInApp = async (fileId, fileName, mimeType = '', webViewLink = '') => {
@@ -6844,13 +6859,15 @@ const stripYrEl = document.getElementById('calStripYearLbl');
           ? `<div class="text-xs text-slate-400 py-8 text-center border border-dashed border-slate-300 dark:border-slate-700 rounded-xl">Folder is empty. Use <b>⬆ Upload File(s)</b> above or drop files directly into Google Drive.</div>`
           : files.map(f => {
               const kb = f.size ? `${Math.max(1, Math.round(Number(f.size) / 1024))} KB` : '';
+              const uploadedAt = f.modifiedTime ? new Date(f.modifiedTime).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
+              const metaLine = [uploadedAt, kb].filter(Boolean).join(' • ');
               const icon = f.mimeType === 'application/pdf' ? '📄' : (f.mimeType?.startsWith('image/') ? '🖼️' : '📁');
               const safeName = String(f.name || '').replace(/'/g, "\\'");
               const link = f.webViewLink || `https://drive.google.com/file/d/${f.id}/view`;
               return `<div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 hover:border-sky-500/40 transition">
                 <button type="button" onclick="window.previewDriveFileInApp('${f.id}', '${safeName}', '${f.mimeType || ''}', '${link}')" class="min-w-0 flex-1 text-left flex items-center gap-2.5">
                   <span class="text-base">${icon}</span>
-                  <div class="min-w-0"><div class="font-bold text-xs text-slate-800 dark:text-slate-100 truncate">${f.name}</div><div class="text-[10px] text-slate-400 mono">${kb}</div></div>
+                  <div class="min-w-0"><div class="font-bold text-xs text-slate-800 dark:text-slate-100 truncate">${f.name}</div><div class="text-[10px] text-slate-400 mono">${metaLine}</div></div>
                 </button>
                 <div class="flex items-center gap-1.5 shrink-0">
                   <button type="button" onclick="window.previewDriveFileInApp('${f.id}', '${safeName}', '${f.mimeType || ''}', '${link}')" class="px-2.5 py-1 rounded-lg bg-sky-500/15 text-sky-500 hover:bg-sky-600 hover:text-white font-bold text-[11px] transition">View</button>
@@ -7491,15 +7508,63 @@ const stripYrEl = document.getElementById('calStripYearLbl');
       `;
     }
 
-    async function collectReceiptAppendixItems(entriesList, sectionLabel = 'Expense') {
+   async function collectReceiptAppendixItems(entriesList, sectionLabel = 'Expense') {
       const items = [];
+      let driveFolderFiles = null;
+      const subfolderName = sectionLabel === 'Income' ? 'Income' : 'Expenses';
+
       for (let i = 0; i < entriesList.length; i++) {
         const e = entriesList[i], rcpts = getEntryReceiptsList(e);
         if (!rcpts.length) continue;
         const isHsa = e.category === 'health_hsa', norm = isHsa ? getHsaEntryNormalized(e) : null;
         for (let rIdx = 0; rIdx < rcpts.length; rIdx++) {
           const r = rcpts[rIdx], stored = r.localId ? await loadReceiptFromIdb(r.localId) : null;
-          const imgs = stored?.previewImages?.length ? stored.previewImages : (stored?.dataUrl && stored.mimeType?.startsWith('image/') ? [stored.dataUrl] : []);
+          let imgs = stored?.previewImages?.length ? stored.previewImages : (stored?.dataUrl && stored.mimeType?.startsWith('image/') ? [stored.dataUrl] : []);
+
+          if (!imgs.length) {
+            if (!driveAccessToken) {
+              await ensureValidGoogleToken(false) || await ensureValidGoogleToken(true);
+            }
+            let targetFileId = r.driveFileId || null;
+            if (!targetFileId && driveAccessToken) {
+              try {
+                if (driveFolderFiles === null) {
+                  const folderId = await getTaxYearDriveSubfolderId(e.taxYear || state.currentYear, subfolderName);
+                  const q = encodeURIComponent(`'${folderId}' in parents and trashed = false`);
+                  const listRes = await fetchDriveWithAutoRefresh(`https://www.googleapis.com/drive/v3/files?q=${q}&pageSize=500&fields=files(id,name,mimeType)`);
+                  driveFolderFiles = listRes.ok ? ((await listRes.json()).files || []) : [];
+                }
+                const match = driveFolderFiles.find(f =>
+                  (r.driveFileName && f.name === r.driveFileName) ||
+                  (r.fileName && f.name === r.fileName) ||
+                  (e.date && f.name.startsWith(e.date))
+                );
+                if (match) {
+                  targetFileId = match.id;
+                  r.driveFileId = match.id;
+                }
+              } catch (err) {}
+            }
+            if (targetFileId) {
+              try {
+                const res = await fetchDriveWithAutoRefresh(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(targetFileId)}?alt=media`);
+                if (res.ok) {
+                  const blob = await res.blob();
+                  if (blob.type.startsWith('image/')) {
+                    const dataUrl = await new Promise((resolve) => { const fr = new FileReader(); fr.onload = () => resolve(fr.result); fr.readAsDataURL(blob); });
+                    imgs = [dataUrl];
+                  } else if (blob.type === 'application/pdf' && window.pdfjsLib) {
+                    const pdf = await window.pdfjsLib.getDocument({ data: await blob.arrayBuffer() }).promise;
+                    const page = await pdf.getPage(1), vp = page.getViewport({ scale: 1.5 });
+                    const c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height;
+                    await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+                    imgs = [c.toDataURL('image/jpeg', 0.88)];
+                  }
+                }
+              } catch (err) {}
+            }
+          }
+
           const labelSuffix = rcpts.length > 1 ? ` (File ${rIdx + 1}/${rcpts.length})` : '';
           items.push({ idx: i + 1, section: sectionLabel, date: e.date, merchant: (isHsa ? norm.provider : (e.merchant || e.note || 'Entry')) + labelSuffix, amount: isHsa ? norm.totalExpense : (Number(e.amount) || 0), fileName: r.fileName || 'Receipt', images: imgs });
         }
@@ -7512,11 +7577,10 @@ const stripYrEl = document.getElementById('calStripYearLbl');
       let html = '';
       for (let i = 0; i < appendixItems.length; i += 2) {
         const pair = appendixItems.slice(i, i + 2);
-        html += `<div style="page-break-before:always;">${i === 0 ? `<div class="sec-title" style="margin-top:0;">Appendix: Attached Receipts &amp; Statements (${appendixItems.length})</div>` : ''}<div class="receipt-stack-2up">${pair.map(item => `<div class="receipt-card"><div class="receipt-card-hdr"><span>${item.section} #${item.idx} — ${item.merchant} (${item.date})</span><span class="mono">${fmtCurr(item.amount)}</span></div>${item.images.length ? item.images.slice(0, 1).map(src => `<img src="${src}" class="receipt-img-vertical" />`).join('') : `<div style="font-size:10px;color:#475569;padding:12px;">Stored on Drive: ${item.fileName}</div>`}</div>`).join('')}</div></div>`;
+       html += `<div class="pdf-page-break" style="page-break-before:always;break-before:page;">${i === 0 ? `<div class="sec-title" style="margin-top:0;">Appendix: Attached Receipts &amp; Statements (${appendixItems.length})</div>` : ''}<div class="receipt-stack-2up">${pair.map(item => `<div class="receipt-card" style="margin-bottom:10px;"><div class="receipt-card-hdr"><span>${item.section} #${item.idx} — ${item.merchant} (${item.date})</span><span class="mono">${fmtCurr(item.amount)}</span></div>${item.images.length ? item.images.slice(0, 1).map(src => `<img src="${src}" class="receipt-img-vertical" />`).join('') : `<div style="font-size:10px;color:#475569;padding:12px;">Stored on Drive: ${item.fileName}</div>`}</div>`).join('')}</div></div>`;
       }
       return html;
     }
-
     const REPORT_SHARED_CSS = `
       @page{size:letter;margin:12mm 12mm 14mm 12mm;}
       *{box-sizing:border-box;}
@@ -7545,35 +7609,86 @@ const stripYrEl = document.getElementById('calStripYearLbl');
       .summary-table th{background:#334155;color:#fff;padding:6px 8px;}
       .summary-final td{background:#ecfdf5;border-top:2px solid #059669;border-bottom:2px solid #059669;font-weight:800;color:#065f46;font-size:11.5px;}
       .receipt-stack-2up{display:flex;flex-direction:column;gap:10px;}
-      .receipt-card{border:1px solid #cbd5e1;border-radius:8px;padding:8px;background:#fff;page-break-inside:avoid;}
-      .receipt-card-hdr{display:flex;justify-content:space-between;gap:6px;font-size:9.5px;font-weight:700;color:#0f172a;border-bottom:1px solid #f1f5f9;padding-bottom:4px;margin-bottom:6px;}
-      .receipt-img-vertical{width:100%;max-height:380px;object-fit:contain;border-radius:4px;display:block;margin:0 auto;}
+                 .receipt-card{border:1px solid #cbd5e1;border-radius:8px;padding:8px;background:#fff;page-break-inside:avoid;break-inside:avoid;}
+                 .receipt-card-hdr{display:flex;justify-content:space-between;gap:6px;font-size:9.5px;font-weight:700;color:#0f172a;border-bottom:1px solid #f1f5f9;padding-bottom:4px;margin-bottom:6px;}
+                 .receipt-img-vertical{width:auto;max-width:100%;height:auto;max-height:300px;border-radius:4px;display:block;margin:0 auto;}
+      .preview-toolbar{position:sticky;top:0;z-index:50;display:flex;align-items:center;justify-content:space-between;background:#0f172a;color:#f8fafc;padding:10px 16px;margin-bottom:14px;border-radius:8px;}
+      .preview-print-btn{background:#4f46e5;color:#fff;border:none;padding:7px 14px;border-radius:6px;font-weight:700;font-size:12px;cursor:pointer;}
+      @media print{.no-print{display:none!important;}}
     `;
 
-    async function archiveStyledHtmlPdfToDrive(taxYear, fileName, bodyHtml) {
+    async function archiveStyledHtmlPdfToDrive(taxYear, fileName, tablesOnlyHtml, appendixItems = []) {
       if (typeof window.html2pdf !== 'function') return;
       const token = await ensureValidGoogleToken(false);
       if (!token) return;
       const noteEl = document.getElementById('expPdfArchiveNote');
       if (noteEl) noteEl.innerHTML = `<span class="text-sky-400 font-semibold">Archiving styled PDF to Drive...</span>`;
-      const host = document.createElement('div');
-      host.style.cssText = 'position:fixed;left:-99999px;top:0;width:760px;background:#ffffff;color:#1e293b;padding:12px;';
-      host.innerHTML = `<style>${REPORT_SHARED_CSS}</style>${bodyHtml}`;
-      document.body.appendChild(host);
+      const wrappedHtml = `<div style="width:740px;background:#ffffff;color:#1e293b;padding:8px;font-family:'Inter',system-ui,sans-serif;"><style>${REPORT_SHARED_CSS}</style>${tablesOnlyHtml}</div>`;
+      const getImgDims = (src) => new Promise((res) => {
+        const im = new Image();
+        im.onload = () => res({ w: im.naturalWidth || 800, h: im.naturalHeight || 1000 });
+        im.onerror = () => res({ w: 800, h: 1000 });
+        im.src = src;
+      });
       try {
-        const pdfBlob = await window.html2pdf().set({
-          margin: [10, 10, 12, 10], filename: fileName,
-          image: { type: 'jpeg', quality: 0.9 },
-          html2canvas: { scale: 2, useCORS: true, logging: false },
+        const pdf = await window.html2pdf().set({
+          margin: [10, 10, 12, 10],
+          filename: fileName,
+          image: { type: 'jpeg', quality: 0.92 },
+          html2canvas: { scale: 2, useCORS: true, logging: false, scrollX: 0, scrollY: 0, backgroundColor: '#ffffff' },
           jsPDF: { unit: 'mm', format: 'letter', orientation: 'portrait' },
-          pagebreak: { mode: ['css', 'legacy'] }
-        }).from(host).outputPdf('blob');
+          pagebreak: { mode: ['css', 'legacy'], avoid: ['tr'] }
+        }).from(wrappedHtml, 'string').toPdf().get('pdf');
+
+        for (let i = 0; i < appendixItems.length; i += 2) {
+          pdf.addPage();
+          let startY = 12;
+          if (i === 0) {
+            pdf.setFont('helvetica', 'bold');
+            pdf.setFontSize(10);
+            pdf.setTextColor(51, 65, 85);
+            pdf.text(`APPENDIX: ATTACHED RECEIPTS & STATEMENTS (${appendixItems.length})`, 12, 15);
+            startY = 20;
+          }
+          const pair = appendixItems.slice(i, i + 2);
+          const cardW = 191.9, cardH = 118, gap = 6;
+          for (let j = 0; j < pair.length; j++) {
+            const item = pair[j], cy = startY + j * (cardH + gap);
+            pdf.setDrawColor(203, 213, 225);
+            pdf.setLineWidth(0.3);
+            pdf.roundedRect(12, cy, cardW, cardH, 2, 2);
+            pdf.setFont('helvetica', 'bold');
+            pdf.setFontSize(9);
+            pdf.setTextColor(15, 23, 42);
+            pdf.text(`${item.section} #${item.idx} — ${item.merchant} (${item.date})`, 15, cy + 6.5);
+            pdf.text(fmtCurr(item.amount), 12 + cardW - 3, cy + 6.5, { align: 'right' });
+            pdf.setDrawColor(241, 245, 249);
+            pdf.line(14, cy + 9, 12 + cardW - 2, cy + 9);
+            if (item.images && item.images.length) {
+              const src = item.images[0], dims = await getImgDims(src);
+              const maxW = cardW - 8, maxH = cardH - 14;
+              const ratio = Math.min(maxW / dims.w, maxH / dims.h);
+              const drawW = dims.w * ratio, drawH = dims.h * ratio;
+              const drawX = 12 + (cardW - drawW) / 2;
+              const drawY = cy + 11 + (maxH - drawH) / 2;
+              const imgFmt = src.startsWith('data:image/png') ? 'PNG' : 'JPEG';
+              pdf.addImage(src, imgFmt, drawX, drawY, drawW, drawH);
+            } else {
+              pdf.setFont('helvetica', 'normal');
+              pdf.setFontSize(9);
+              pdf.setTextColor(100, 116, 139);
+              pdf.text(`Stored on Drive: ${item.fileName}`, 15, cy + 18);
+            }
+          }
+        }
+
+        const pdfBlob = pdf.output('blob');
         const reportsFolderId = await getTaxYearDriveSubfolderId(taxYear, 'Reports');
         await uploadOrUpdateDriveFileInFolder(fileName, 'application/pdf', pdfBlob, reportsFolderId);
         if (noteEl) noteEl.innerHTML = `<span class="text-emerald-500 font-bold">✓ Archived styled PDF to Drive: ${fileName}</span>`;
       } catch (err) {
         if (noteEl) noteEl.innerHTML = `<span class="text-rose-400">Drive archive skipped: ${err.message}</span>`;
-      } finally { host.remove(); }
+      }
     }
 
     window.exportFlexibleAccountingPDF = async () => {
@@ -7602,12 +7717,13 @@ const stripYrEl = document.getElementById('calStripYearLbl');
 
       const incomeSectionHtml = includeIncome ? `<div class="sec-title">Itemized Income Paid — Tax Year ${yr}</div><table><thead><tr><th class="idx">#</th><th>Date</th><th>Source &amp; Description</th><th class="ctr">Receipt Attached</th><th class="num">Amount Paid (CAD)</th></tr></thead><tbody>${incInfo.entries.length ? incInfo.entries.map((item, idx) => `<tr><td class="idx">${idx + 1}</td><td class="mono">${item.date}</td><td><div class="prov">${item.merchant || 'Brockville Optometric Centre'}</div><div class="sub">${item.note || 'Pay / Draw'}</div></td><td class="ctr bold">${getEntryReceiptsList(item).length > 0 ? 'Yes' : 'No'}</td><td class="num bold">${fmtCurr(item.amount)}</td></tr>`).join('') : `<tr><td colspan="4"><strong>${yr} Annual Total Paid</strong></td><td class="num bold">${fmtCurr(incInfo.totalFallbackYtdPaid)}</td></tr>`}<tr class="totals-row"><td colspan="4">Total Income Paid (Tax Year ${yr})</td><td class="num">${fmtCurr(incInfo.effectiveTotalPaid)}</td></tr></tbody></table>` : '';
       const catSummaryRowsHtml = Object.keys(categoryTotalsMap).map(k => `<tr><td>${categoryTotalsMap[k].name} <span class="sub">(${categoryTotalsMap[k].count})</span></td><td class="num bold">${fmtCurr(categoryTotalsMap[k].total)}</td></tr>`).join('');
-      const reportBodyHtml = `${buildReportHeaderHtml(scopeTitle)}${incomeSectionHtml}<div class="sec-title">Itemized Expenses (${filtered.length})</div><table><thead><tr><th class="idx">#</th><th>Date</th><th>Merchant &amp; Notes</th><th>CRA Category</th><th class="ctr">Receipt Attached</th><th class="num">Deductible (CAD)</th></tr></thead><tbody>${expenseRowsHtml || '<tr><td colspan="6" style="text-align:center;color:#64748b;">No expense entries recorded.</td></tr>'}<tr class="totals-row"><td colspan="5">Total Selected Expenses (${yr})</td><td class="num">${fmtCurr(totalExpensesSum)}</td></tr></tbody></table><div style="page-break-inside:avoid;"><div class="sec-title">Summary by Category (${yr})</div><table class="summary-table"><thead><tr><th>Category</th><th class="num">Total (CAD)</th></tr></thead><tbody>${catSummaryRowsHtml}<tr class="totals-row"><td>Overall Total Expenses (${yr})</td><td class="num">${fmtCurr(totalExpensesSum)}</td></tr>${includeIncome ? `<tr class="summary-final"><td>Overall Total Income Paid (${yr})</td><td class="num">${fmtCurr(incInfo.effectiveTotalPaid)}</td></tr>` : ''}</tbody></table></div>${buildReceiptAppendixPrintHtml(allAppendix)}`;
+      const tablesOnlyHtml = `${buildReportHeaderHtml(scopeTitle)}${incomeSectionHtml}<div class="sec-title">Itemized Expenses (${filtered.length})</div><table><thead><tr><th class="idx">#</th><th>Date</th><th>Merchant &amp; Notes</th><th>CRA Category</th><th class="ctr">Receipt Attached</th><th class="num">Deductible (CAD)</th></tr></thead><tbody>${expenseRowsHtml || '<tr><td colspan="6" style="text-align:center;color:#64748b;">No expense entries recorded.</td></tr>'}<tr class="totals-row"><td colspan="5">Total Selected Expenses (${yr})</td><td class="num">${fmtCurr(totalExpensesSum)}</td></tr></tbody></table><div style="page-break-inside:avoid;"><div class="sec-title">Summary by Category (${yr})</div><table class="summary-table"><thead><tr><th>Category</th><th class="num">Total (CAD)</th></tr></thead><tbody>${catSummaryRowsHtml}<tr class="totals-row"><td>Overall Total Expenses (${yr})</td><td class="num">${fmtCurr(totalExpensesSum)}</td></tr>${includeIncome ? `<tr class="summary-final"><td>Overall Total Income Paid (${yr})</td><td class="num">${fmtCurr(incInfo.effectiveTotalPaid)}</td></tr>` : ''}</tbody></table></div>`;
+      const reportBodyHtml = `${tablesOnlyHtml}${buildReceiptAppendixPrintHtml(allAppendix)}`;
 
-      archiveStyledHtmlPdfToDrive(yr, `OptoTrack_${yr}_${scope}_${includeIncome ? 'WithIncome' : 'NoIncome'}.pdf`, reportBodyHtml);
+      archiveStyledHtmlPdfToDrive(yr, `OptoTrack_${yr}_${scope}_${includeIncome ? 'WithIncome' : 'NoIncome'}.pdf`, tablesOnlyHtml, allAppendix);
       const printWin = window.open('', '_blank', 'width=920,height=1080');
       if (!printWin) { alert('Please allow pop-ups to generate the PDF report.'); return; }
-      printWin.document.write(`<!DOCTYPE html><html><head><meta charset="UTF-8" /><title>${scopeTitle}</title><style>${REPORT_SHARED_CSS}</style></head><body>${reportBodyHtml}<script>window.onload=()=>{setTimeout(()=>{window.print();},350);};<\/script></body></html>`);
+      printWin.document.write(`<!DOCTYPE html><html><head><meta charset="UTF-8" /><title>${scopeTitle}</title><style>${REPORT_SHARED_CSS}</style></head><body><div class="preview-toolbar no-print"><strong>${scopeTitle}</strong><button class="preview-print-btn" onclick="window.print()">🖨️ Print / Save PDF</button></div>${reportBodyHtml}</body></html>`);
       printWin.document.close();
     };
 
@@ -7626,12 +7742,13 @@ const stripYrEl = document.getElementById('calStripYearLbl');
         return `<tr><td class="idx">${idx + 1}</td><td class="mono">${e.date}</td><td><div class="prov">${e.provider}</div><div class="sub">${e.coverageNote || 'Medical & Health'}</div></td><td class="ctr bold">${getEntryReceiptsList(e).length > 0 ? 'Yes' : 'No'}</td><td class="num">${fmtCurr(e.hst)}</td><td class="num">${fmtCurr(e.totalExpense)}</td>${insCols}<td class="num bold">${fmtCurr(e.leftOver)}</td></tr>`;
       }).join('');
       const reportTitle = `Medical & Health (HSA) Expense Report — Tax Year ${yr}`;
-      const reportBodyHtml = `${buildReportHeaderHtml(reportTitle)}<table><thead><tr><th class="idx">#</th><th>Date</th><th>Provider &amp; Notes</th><th class="ctr">Receipt Attached</th><th class="num">HST</th><th class="num">Total</th>${insurers.map(i => `<th class="num">${i}</th>`).join('')}<th class="num">Left Over</th></tr></thead><tbody>${rowsHtml}<tr class="totals-row"><td colspan="4">Totals (${entries.length})</td><td class="num">${fmtCurr(sumHst)}</td><td class="num">${fmtCurr(sumTotal)}</td>${insurers.map(i => `<td class="num">${fmtCurr(sumByInsurer[i])}</td>`).join('')}<td class="num">${fmtCurr(sumLeftOver)}</td></tr></tbody></table><table class="summary-table"><tbody><tr><td>Total Medical &amp; Health Expenses</td><td class="num bold">${fmtCurr(sumTotal)}</td></tr>${insurers.map(i => `<tr><td>Less: Reimbursed by ${i}</td><td class="num">-${fmtCurr(sumByInsurer[i])}</td></tr>`).join('')}<tr class="summary-final"><td>Net HSA Reimbursement Claim</td><td class="num">${fmtCurr(sumLeftOver)}</td></tr></tbody></table>${buildReceiptAppendixPrintHtml(hsaAppendix)}`;
+     const tablesOnlyHtml = `${buildReportHeaderHtml(reportTitle)}<table><thead><tr><th class="idx">#</th><th>Date</th><th>Provider &amp; Notes</th><th class="ctr">Receipt Attached</th><th class="num">HST</th><th class="num">Total</th>${insurers.map(i => `<th class="num">${i}</th>`).join('')}<th class="num">Left Over</th></tr></thead><tbody>${rowsHtml}<tr class="totals-row"><td colspan="4">Totals (${entries.length})</td><td class="num">${fmtCurr(sumHst)}</td><td class="num">${fmtCurr(sumTotal)}</td>${insurers.map(i => `<td class="num">${fmtCurr(sumByInsurer[i])}</td>`).join('')}<td class="num">${fmtCurr(sumLeftOver)}</td></tr></tbody></table><table class="summary-table"><tbody><tr><td>Total Medical &amp; Health Expenses</td><td class="num bold">${fmtCurr(sumTotal)}</td></tr>${insurers.map(i => `<tr><td>Less: Reimbursed by ${i}</td><td class="num">-${fmtCurr(sumByInsurer[i])}</td></tr>`).join('')}<tr class="summary-final"><td>Net HSA Reimbursement Claim</td><td class="num">${fmtCurr(sumLeftOver)}</td></tr></tbody></table>`;
+      const reportBodyHtml = `${tablesOnlyHtml}${buildReceiptAppendixPrintHtml(hsaAppendix)}`;
 
-      archiveStyledHtmlPdfToDrive(yr, `OptoTrack_${yr}_HSA_Report.pdf`, reportBodyHtml);
+      archiveStyledHtmlPdfToDrive(yr, `OptoTrack_${yr}_HSA_Report.pdf`, tablesOnlyHtml, hsaAppendix);
       const printWin = window.open('', '_blank', 'width=920,height=1080');
-      if (!printWin) { alert('Please allow pop-ups to generate the PDF.'); return; }
-      printWin.document.write(`<!DOCTYPE html><html><head><meta charset="UTF-8" /><title>${reportTitle}</title><style>${REPORT_SHARED_CSS}</style></head><body>${reportBodyHtml}<script>window.onload=()=>{setTimeout(()=>{window.print();},350);};<\/script></body></html>`);
+      if (!printWin) { alert('Please allow pop-ups to generate the PDF report.'); return; }
+      printWin.document.write(`<!DOCTYPE html><html><head><meta charset="UTF-8" /><title>${reportTitle}</title><style>${REPORT_SHARED_CSS}</style></head><body><div class="preview-toolbar no-print"><strong>${reportTitle}</strong><button class="preview-print-btn" onclick="window.print()">🖨️ Print / Save PDF</button></div>${reportBodyHtml}</body></html>`);
       printWin.document.close();
     };
 
@@ -7881,7 +7998,7 @@ const stripYrEl = document.getElementById('calStripYearLbl');
           const endT = cT[cT.length-1], endC = cC[cC.length-1], endR = cR[cR.length-1], endP = cP[cP.length-1];
           const el = document.getElementById('coneSummaryCards');
           if (el) el.innerHTML = [
-            { title:'Conservative (Target Pace)', net:endC, bonus:endC-endT, cls:'border-slate-500/30 bg-slate-500/10 text-slate-300' },
+	    { title:'Conservative (Target Pace)', net:endC, bonus:endC-endT, cls:'border-slate-500/30 bg-slate-500/10 text-slate-900 dark:text-slate-200' },            
             { title:`Current Run-Rate (${fmtCurr(runRateDaily)}/d)`, net:endR, bonus:endR-endT, cls:'border-sky-500/30 bg-sky-500/10 text-sky-400' },
             { title:`Record Peak Pace (${fmtCurr(peakDaily)}/d)`, net:endP, bonus:endP-endT, cls:'border-emerald-500/30 bg-emerald-500/10 text-emerald-400' }
           ].map(s => `<div class="p-3 rounded-xl border ${s.cls}"><div class="text-[10px] font-bold uppercase tracking-wider opacity-80">${s.title}</div><div class="text-lg font-extrabold mono mt-0.5">${fmtCurr(s.net)}</div><div class="text-[11px] mono mt-0.5">Est. Bonus: <b>${s.bonus >= 0 ? '+' : ''}${fmtCurr(s.bonus)}</b></div></div>`).join('');
@@ -7905,7 +8022,7 @@ const stripYrEl = document.getElementById('calStripYearLbl');
           const endP = aP[aP.length-1] + reconAndHsaOffset;
           const el = document.getElementById('annualConeSummaryCards');
           if (el) el.innerHTML = [
-            { title:'Conservative Annual Total', net:endC, bonus:endC-endT, cls:'border-slate-500/30 bg-slate-500/10 text-slate-300' },
+            { title:'Conservative Annual Total', net:endC, bonus:endC-endT, cls:'border-slate-500/30 bg-slate-500/10 text-slate-900 dark:text-slate-200' },
             { title:`Run-Rate Annual Total (${fmtCurr(runRateDaily)}/d)`, net:endR, bonus:endR-endT, cls:'border-sky-500/30 bg-sky-500/10 text-sky-400' },
             { title:`Peak Pace Annual Total (${fmtCurr(peakDaily)}/d)`, net:endP, bonus:endP-endT, cls:'border-emerald-500/30 bg-emerald-500/10 text-emerald-400' }
           ].map(s => `<div class="p-3 rounded-xl border ${s.cls}"><div class="text-[10px] font-bold uppercase tracking-wider opacity-80">${s.title}</div><div class="text-lg font-extrabold mono mt-0.5">${fmtCurr(s.net)}</div><div class="text-[11px] mono mt-0.5">vs Target: <b>${s.bonus >= 0 ? '+' : ''}${fmtCurr(s.bonus)}</b></div></div>`).join('');
@@ -7917,7 +8034,7 @@ const stripYrEl = document.getElementById('calStripYearLbl');
           const best = qS.slice().sort((a,b)=>b.avgNet-a.avgNet)[0];
           const badge = document.getElementById('bestSeasonalityBadge'); if (badge) badge.textContent = best && best.avgNet > 0 ? `Top Quarter: ${best.qKey} (${fmtCurr0(best.avgNet)})` : 'Top Quarter: —';
           const el = document.getElementById('seasonalitySummaryCards');
-          if (el) el.innerHTML = qS.map(s => `<div class="p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60"><div class="text-[10px] font-bold uppercase text-slate-400">${s.qKey} (${s.count} full)</div><div class="text-base font-extrabold mono text-slate-900 dark:text-white mt-0.5">${fmtCurr(s.avgNet)}</div><div class="text-[11px] mono text-emerald-500">Avg Bonus: ${s.avgBonus >= 0 ? '+' : ''}${fmtCurr(s.avgBonus)}</div></div>`).join('');
+         if (el) el.innerHTML = qS.map(s => `<div class="p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60"><div class="text-[10px] font-bold uppercase text-slate-900 dark:text-slate-200 opacity-80">${s.qKey} (${s.count} full)</div><div class="text-base font-extrabold mono text-slate-900 dark:text-white mt-0.5">${fmtCurr(s.avgNet)}</div><div class="text-[11px] mono text-emerald-500">Avg Bonus: ${s.avgBonus >= 0 ? '+' : ''}${fmtCurr(s.avgBonus)}</div></div>`).join('');
         }
       } else if (chartKey === 'timeOffBreakdown') { syncTimeOffChartModeButtons(); const ay=getWorkedYearsList(); applyMultiYearScrollWidth(canvasId,ay.length); const vA=[],sA=[],cA=[],eA=[]; ay.forEach(yr=>{ let v=0,s=0,cl=0,e=0; for(let m=0;m<12;m++){ const st=getCalendarMonthStats(yr,m); v+=st.vacationCount; s+=st.sickCount; cl+=st.closedCount; e+=st.eventCount; } vA.push(v); sA.push(s); cA.push(cl); eA.push(e); }); chartsObj[canvasId] = new Chart(canvasEl, { type:'bar', data:{ labels:ay, datasets:[{label:'Vacation',data:vA,backgroundColor:'rgba(16,185,129,0.85)',stack:'s'},{label:'Sick',data:sA,backgroundColor:'rgba(245,158,11,0.85)',stack:'s'},{label:'Closed',data:cA,backgroundColor:'rgba(244,63,94,0.85)',stack:'s'},{label:'CE',data:eA,backgroundColor:'rgba(168,85,247,0.85)',stack:'s'}] }, options:{ responsive:true, maintainAspectRatio:false, scales:{ x:{stacked:true,grid:{display:false},ticks:{color:'#94a3b8'}}, y:{stacked:true,grid:{display:false},ticks:{color:'#94a3b8'}} } } }); }
       else if (chartKey === 'daysWorkedTrend') { const ay=getWorkedYearsList(); applyMultiYearScrollWidth(canvasId,ay.length); chartsObj[canvasId] = new Chart(canvasEl, { type:'bar', data:{ labels:ay, datasets:[{label:'Days Worked',data:ay.map(yr=>Number(getYearMetrics(yr,11).ytdDaysWorked.toFixed(2))),backgroundColor:'rgba(99,102,241,0.85)',borderRadius:6}] }, options:{ responsive:true, maintainAspectRatio:false, scales:noGridScale } }); }
