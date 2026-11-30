@@ -7632,9 +7632,23 @@ const stripYrEl = document.getElementById('calStripYearLbl');
       try {
         const { jsPDF } = window.jspdf;
         const pdf = new jsPDF({ unit: 'mm', format: 'letter', orientation: 'portrait' });
-        const parserDoc = new DOMParser().parseFromString(`<div>${tablesOnlyHtml}</div>`, 'text/html');
-        const reportTitle = parserDoc.querySelector('.report-name-line')?.textContent?.trim() || fileName.replace('.pdf', '');
+        const cleanPdfText = (s) => String(s || '')
+          .replace(/[\u2013\u2014]/g, '-')
+          .replace(/[^\x20-\x7E\xA0-\xFF\n]/g, '')
+          .replace(/[ \t]+/g, ' ')
+          .trim();
 
+        const parserDoc = new DOMParser().parseFromString(`<div>${tablesOnlyHtml}</div>`, 'text/html');
+        parserDoc.querySelectorAll('td, th').forEach((cell) => {
+          const prov = cell.querySelector('.prov');
+          const sub = cell.querySelector('.sub');
+          if (prov && sub) {
+            cell.textContent = `${cleanPdfText(prov.textContent)}\n${cleanPdfText(sub.textContent)}`;
+          } else {
+            cell.textContent = cleanPdfText(cell.textContent);
+          }
+        });
+        const reportTitle = cleanPdfText(parserDoc.querySelector('.report-name-line')?.textContent || fileName.replace('.pdf', ''));
         // Draw 3-line header + clinic logo + optional portrait
         try { pdf.addImage(CLINIC_LOGO_B64, 'PNG', 12, 10, 14, 14); } catch (e) {}
         pdf.setFont('helvetica', 'bold');
