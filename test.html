@@ -7510,10 +7510,9 @@ const stripYrEl = document.getElementById('calStripYearLbl');
 
    async function collectReceiptAppendixItems(entriesList, sectionLabel = 'Expense') {
       const items = [];
-      const anyNeedsDrive = entriesList.some(e => getEntryReceiptsList(e).some(r => r.driveFileId));
-      if (anyNeedsDrive && !driveAccessToken) {
-        await ensureValidGoogleToken(false) || await ensureValidGoogleToken(true);
-      }
+      let driveFolderFiles = null;
+      const subfolderName = sectionLabel === 'Income' ? 'Income' : 'Expenses';
+
       for (let i = 0; i < entriesList.length; i++) {
         const e = entriesList[i], rcpts = getEntryReceiptsList(e);
         if (!rcpts.length) continue;
@@ -7521,24 +7520,51 @@ const stripYrEl = document.getElementById('calStripYearLbl');
         for (let rIdx = 0; rIdx < rcpts.length; rIdx++) {
           const r = rcpts[rIdx], stored = r.localId ? await loadReceiptFromIdb(r.localId) : null;
           let imgs = stored?.previewImages?.length ? stored.previewImages : (stored?.dataUrl && stored.mimeType?.startsWith('image/') ? [stored.dataUrl] : []);
-          if (!imgs.length && r.driveFileId) {
-            try {
-              const res = await fetchDriveWithAutoRefresh(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(r.driveFileId)}?alt=media`);
-              if (res.ok) {
-                const blob = await res.blob();
-                if (blob.type.startsWith('image/')) {
-                  const dataUrl = await new Promise((resolve) => { const fr = new FileReader(); fr.onload = () => resolve(fr.result); fr.readAsDataURL(blob); });
-                  imgs = [dataUrl];
-                } else if (blob.type === 'application/pdf' && window.pdfjsLib) {
-                  const pdf = await window.pdfjsLib.getDocument({ data: await blob.arrayBuffer() }).promise;
-                  const page = await pdf.getPage(1), vp = page.getViewport({ scale: 1.5 });
-                  const c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height;
-                  await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
-                  imgs = [c.toDataURL('image/jpeg', 0.88)];
+
+          if (!imgs.length) {
+            if (!driveAccessToken) {
+              await ensureValidGoogleToken(false) || await ensureValidGoogleToken(true);
+            }
+            let targetFileId = r.driveFileId || null;
+            if (!targetFileId && driveAccessToken) {
+              try {
+                if (driveFolderFiles === null) {
+                  const folderId = await getTaxYearDriveSubfolderId(e.taxYear || state.currentYear, subfolderName);
+                  const q = encodeURIComponent(`'${folderId}' in parents and trashed = false`);
+                  const listRes = await fetchDriveWithAutoRefresh(`https://www.googleapis.com/drive/v3/files?q=${q}&pageSize=500&fields=files(id,name,mimeType)`);
+                  driveFolderFiles = listRes.ok ? ((await listRes.json()).files || []) : [];
                 }
-              }
-            } catch (err) {}
+                const match = driveFolderFiles.find(f =>
+                  (r.driveFileName && f.name === r.driveFileName) ||
+                  (r.fileName && f.name === r.fileName) ||
+                  (e.date && f.name.startsWith(e.date))
+                );
+                if (match) {
+                  targetFileId = match.id;
+                  r.driveFileId = match.id;
+                }
+              } catch (err) {}
+            }
+            if (targetFileId) {
+              try {
+                const res = await fetchDriveWithAutoRefresh(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(targetFileId)}?alt=media`);
+                if (res.ok) {
+                  const blob = await res.blob();
+                  if (blob.type.startsWith('image/')) {
+                    const dataUrl = await new Promise((resolve) => { const fr = new FileReader(); fr.onload = () => resolve(fr.result); fr.readAsDataURL(blob); });
+                    imgs = [dataUrl];
+                  } else if (blob.type === 'application/pdf' && window.pdfjsLib) {
+                    const pdf = await window.pdfjsLib.getDocument({ data: await blob.arrayBuffer() }).promise;
+                    const page = await pdf.getPage(1), vp = page.getViewport({ scale: 1.5 });
+                    const c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height;
+                    await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+                    imgs = [c.toDataURL('image/jpeg', 0.88)];
+                  }
+                }
+              } catch (err) {}
+            }
           }
+
           const labelSuffix = rcpts.length > 1 ? ` (File ${rIdx + 1}/${rcpts.length})` : '';
           items.push({ idx: i + 1, section: sectionLabel, date: e.date, merchant: (isHsa ? norm.provider : (e.merchant || e.note || 'Entry')) + labelSuffix, amount: isHsa ? norm.totalExpense : (Number(e.amount) || 0), fileName: r.fileName || 'Receipt', images: imgs });
         }
@@ -7551,7 +7577,7 @@ const stripYrEl = document.getElementById('calStripYearLbl');
       let html = '';
       for (let i = 0; i < appendixItems.length; i += 2) {
         const pair = appendixItems.slice(i, i + 2);
-        html += `<div class="pdf-page-break" style="page-break-before:always;break-before:page;">${i === 0 ? `<div class="sec-title" style="margin-top:0;">Appendix: Attached Receipts &amp; Statements (${appendixItems.length})</div>` : ''}<div class="receipt-stack-2up">${pair.map(item => `<div class="receipt-card" style="margin-bottom:10px;"><div class="receipt-card-hdr"><span>${item.section} #${item.idx} — ${item.merchant} (${item.date})</span><span class="mono">${fmtCurr(item.amount)}</span></div>${item.images.length ? item.images.slice(0, 1).map(src => `<img src="${src}" class="receipt-img-vertical" />`).join('') : `<div style="font-size:10px;color:#475569;padding:12px;">Stored on Drive: ${item.fileName}</div>`}</div>`).join('')}</div></div>`;
+        html += `<div class="html2pdf__page-break"></div><div style="page-break-before:always;break-before:page;">${i === 0 ? `<div class="sec-title" style="margin-top:0;">Appendix: Attached Receipts &amp; Statements (${appendixItems.length})</div>` : ''}<div class="receipt-stack-2up">${pair.map(item => `<div class="receipt-card" style="margin-bottom:10px;"><div class="receipt-card-hdr"><span>${item.section} #${item.idx} — ${item.merchant} (${item.date})</span><span class="mono">${fmtCurr(item.amount)}</span></div>${item.images.length ? item.images.slice(0, 1).map(src => `<img src="${src}" class="receipt-img-vertical" />`).join('') : `<div style="font-size:10px;color:#475569;padding:12px;">Stored on Drive: ${item.fileName}</div>`}</div>`).join('')}</div></div>`;
       }
       return html;
     }
