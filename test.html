@@ -7617,13 +7617,12 @@ const stripYrEl = document.getElementById('calStripYearLbl');
       @media print{.no-print{display:none!important;}}
     `;
 
-    async function archiveStyledHtmlPdfToDrive(taxYear, fileName, tablesOnlyHtml, appendixItems = []) {
-      if (typeof window.html2pdf !== 'function') return;
+   async function archiveStyledHtmlPdfToDrive(taxYear, fileName, tablesOnlyHtml, appendixItems = []) {
+      if (!window.jspdf?.jsPDF) return;
       const token = await ensureValidGoogleToken(false);
       if (!token) return;
       const noteEl = document.getElementById('expPdfArchiveNote');
       if (noteEl) noteEl.innerHTML = `<span class="text-sky-400 font-semibold">Archiving styled PDF to Drive...</span>`;
-      const wrappedHtml = `<div style="width:740px;background:#ffffff;color:#1e293b;padding:8px;font-family:'Inter',system-ui,sans-serif;"><style>${REPORT_SHARED_CSS}</style>${tablesOnlyHtml}</div>`;
       const getImgDims = (src) => new Promise((res) => {
         const im = new Image();
         im.onload = () => res({ w: im.naturalWidth || 800, h: im.naturalHeight || 1000 });
@@ -7631,14 +7630,69 @@ const stripYrEl = document.getElementById('calStripYearLbl');
         im.src = src;
       });
       try {
-        const pdf = await window.html2pdf().set({
-          margin: [10, 10, 12, 10],
-          filename: fileName,
-          image: { type: 'jpeg', quality: 0.92 },
-          html2canvas: { scale: 2, useCORS: true, logging: false, scrollX: 0, scrollY: 0, backgroundColor: '#ffffff' },
-          jsPDF: { unit: 'mm', format: 'letter', orientation: 'portrait' },
-          pagebreak: { mode: ['avoid-all', 'css', 'legacy'], avoid: ['tr', 'td'] }
-        }).from(wrappedHtml, 'string').toPdf().get('pdf');
+        const { jsPDF } = window.jspdf;
+        const pdf = new jsPDF({ unit: 'mm', format: 'letter', orientation: 'portrait' });
+        const parserDoc = new DOMParser().parseFromString(`<div>${tablesOnlyHtml}</div>`, 'text/html');
+        const reportTitle = parserDoc.querySelector('.report-name-line')?.textContent?.trim() || fileName.replace('.pdf', '');
+
+        // Draw 3-line header + clinic logo + optional portrait
+        try { pdf.addImage(CLINIC_LOGO_B64, 'PNG', 12, 10, 14, 14); } catch (e) {}
+        pdf.setFont('helvetica', 'bold');
+        pdf.setFontSize(14);
+        pdf.setTextColor(15, 23, 42);
+        pdf.text('OptoTrack', 29, 14.5);
+        pdf.setFontSize(9.5);
+        pdf.setTextColor(71, 85, 105);
+        pdf.text('Brockville Optometric Centre', 29, 19);
+        pdf.setTextColor(79, 70, 229);
+        pdf.text(reportTitle, 29, 23.5);
+        const portraitUrl = state.settings?.reportPortraitDataUrl || '';
+        if (portraitUrl) {
+          try { pdf.addImage(portraitUrl, portraitUrl.startsWith('data:image/png') ? 'PNG' : 'JPEG', 189.9, 10, 14, 14); } catch (e) {}
+        }
+        pdf.setDrawColor(15, 23, 42);
+        pdf.setLineWidth(0.5);
+        pdf.line(12, 26.5, 203.9, 26.5);
+
+        let curY = 32;
+        const nodes = parserDoc.querySelectorAll('.sec-title, table');
+        nodes.forEach((node) => {
+          if (node.classList.contains('sec-title')) {
+            if (curY > 250) { pdf.addPage(); curY = 14; }
+            pdf.setFont('helvetica', 'bold');
+            pdf.setFontSize(9.5);
+            pdf.setTextColor(51, 65, 85);
+            pdf.text(node.textContent.trim().toUpperCase(), 12, curY);
+            curY += 3;
+          } else if (node.tagName === 'TABLE') {
+            pdf.autoTable({
+              html: node,
+              startY: curY,
+              margin: { left: 12, right: 12, top: 12, bottom: 14 },
+              rowPageBreak: 'avoid',
+              theme: 'grid',
+              headStyles: { fillColor: [30, 41, 59], textColor: 255, fontSize: 8, fontStyle: 'bold', cellPadding: 2 },
+              styles: { fontSize: 8, textColor: [30, 41, 59], cellPadding: 2, lineColor: [226, 232, 240], lineWidth: 0.2, overflow: 'linebreak' },
+              didParseCell: (data) => {
+                const rawEl = data.cell.raw;
+                if (!rawEl || !rawEl.classList) return;
+                if (rawEl.classList.contains('num')) data.cell.styles.halign = 'right';
+                if (rawEl.classList.contains('idx') || rawEl.classList.contains('ctr')) data.cell.styles.halign = 'center';
+                if (rawEl.classList.contains('bold')) data.cell.styles.fontStyle = 'bold';
+                const trEl = rawEl.parentElement;
+                if (trEl?.classList.contains('totals-row')) {
+                  data.cell.styles.fillColor = [241, 245, 249];
+                  data.cell.styles.fontStyle = 'bold';
+                } else if (trEl?.classList.contains('summary-final')) {
+                  data.cell.styles.fillColor = [236, 253, 245];
+                  data.cell.styles.textColor = [6, 95, 70];
+                  data.cell.styles.fontStyle = 'bold';
+                }
+              }
+            });
+            curY = (pdf.lastAutoTable?.finalY || curY) + 8;
+          }
+        });
 
         for (let i = 0; i < appendixItems.length; i += 2) {
           pdf.addPage();
