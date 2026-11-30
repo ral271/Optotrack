@@ -6484,7 +6484,7 @@ const stripYrEl = document.getElementById('calStripYearLbl');
       return res;
     }
 
-    function compressImageFileToJpeg(file, maxWidth = 1200, quality = 0.78) {
+    function compressImageFileToJpeg(file, maxWidth = 2000, quality = 0.90) {
       return new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = (ev) => {
@@ -7545,9 +7545,9 @@ const stripYrEl = document.getElementById('calStripYearLbl');
       .summary-table th{background:#334155;color:#fff;padding:6px 8px;}
       .summary-final td{background:#ecfdf5;border-top:2px solid #059669;border-bottom:2px solid #059669;font-weight:800;color:#065f46;font-size:11.5px;}
       .receipt-stack-2up{display:flex;flex-direction:column;gap:10px;}
-      .receipt-card{border:1px solid #cbd5e1;border-radius:8px;padding:8px;background:#fff;page-break-inside:avoid;}
-      .receipt-card-hdr{display:flex;justify-content:space-between;gap:6px;font-size:9.5px;font-weight:700;color:#0f172a;border-bottom:1px solid #f1f5f9;padding-bottom:4px;margin-bottom:6px;}
-      .receipt-img-vertical{width:100%;max-height:380px;object-fit:contain;border-radius:4px;display:block;margin:0 auto;}
+                 .receipt-card{border:1px solid #cbd5e1;border-radius:8px;padding:8px;background:#fff;page-break-inside:avoid;break-inside:avoid;}
+                 .receipt-card-hdr{display:flex;justify-content:space-between;gap:6px;font-size:9.5px;font-weight:700;color:#0f172a;border-bottom:1px solid #f1f5f9;padding-bottom:4px;margin-bottom:6px;}
+                 .receipt-img-vertical{width:auto;max-width:100%;height:auto;max-height:330px;border-radius:4px;display:block;margin:0 auto;}      
     `;
 
     async function archiveStyledHtmlPdfToDrive(taxYear, fileName, bodyHtml) {
@@ -7879,7 +7879,7 @@ const stripYrEl = document.getElementById('calStripYearLbl');
           const endT = cT[cT.length-1], endC = cC[cC.length-1], endR = cR[cR.length-1], endP = cP[cP.length-1];
           const el = document.getElementById('coneSummaryCards');
           if (el) el.innerHTML = [
-            { title:'Conservative (Target Pace)', net:endC, bonus:endC-endT, cls:'border-slate-500/30 bg-slate-500/10 text-slate-300' },
+	    { title:'Conservative (Target Pace)', net:endC, bonus:endC-endT, cls:'border-slate-500/30 bg-slate-500/10 text-slate-900 dark:text-slate-200' },            
             { title:`Current Run-Rate (${fmtCurr(runRateDaily)}/d)`, net:endR, bonus:endR-endT, cls:'border-sky-500/30 bg-sky-500/10 text-sky-400' },
             { title:`Record Peak Pace (${fmtCurr(peakDaily)}/d)`, net:endP, bonus:endP-endT, cls:'border-emerald-500/30 bg-emerald-500/10 text-emerald-400' }
           ].map(s => `<div class="p-3 rounded-xl border ${s.cls}"><div class="text-[10px] font-bold uppercase tracking-wider opacity-80">${s.title}</div><div class="text-lg font-extrabold mono mt-0.5">${fmtCurr(s.net)}</div><div class="text-[11px] mono mt-0.5">Est. Bonus: <b>${s.bonus >= 0 ? '+' : ''}${fmtCurr(s.bonus)}</b></div></div>`).join('');
@@ -7903,7 +7903,7 @@ const stripYrEl = document.getElementById('calStripYearLbl');
           const endP = aP[aP.length-1] + reconAndHsaOffset;
           const el = document.getElementById('annualConeSummaryCards');
           if (el) el.innerHTML = [
-            { title:'Conservative Annual Total', net:endC, bonus:endC-endT, cls:'border-slate-500/30 bg-slate-500/10 text-slate-300' },
+            { title:'Conservative Annual Total', net:endC, bonus:endC-endT, cls:'border-slate-500/30 bg-slate-500/10 text-slate-900 dark:text-slate-200' },
             { title:`Run-Rate Annual Total (${fmtCurr(runRateDaily)}/d)`, net:endR, bonus:endR-endT, cls:'border-sky-500/30 bg-sky-500/10 text-sky-400' },
             { title:`Peak Pace Annual Total (${fmtCurr(peakDaily)}/d)`, net:endP, bonus:endP-endT, cls:'border-emerald-500/30 bg-emerald-500/10 text-emerald-400' }
           ].map(s => `<div class="p-3 rounded-xl border ${s.cls}"><div class="text-[10px] font-bold uppercase tracking-wider opacity-80">${s.title}</div><div class="text-lg font-extrabold mono mt-0.5">${fmtCurr(s.net)}</div><div class="text-[11px] mono mt-0.5">vs Target: <b>${s.bonus >= 0 ? '+' : ''}${fmtCurr(s.bonus)}</b></div></div>`).join('');
