@@ -7556,24 +7556,22 @@ const stripYrEl = document.getElementById('calStripYearLbl');
       if (!token) return;
       const noteEl = document.getElementById('expPdfArchiveNote');
       if (noteEl) noteEl.innerHTML = `<span class="text-sky-400 font-semibold">Archiving styled PDF to Drive...</span>`;
-      const host = document.createElement('div');
-      host.style.cssText = 'position:fixed;left:-99999px;top:0;width:760px;background:#ffffff;color:#1e293b;padding:12px;';
-      host.innerHTML = `<style>${REPORT_SHARED_CSS}</style>${bodyHtml}`;
-      document.body.appendChild(host);
+      const wrappedHtml = `<div style="width:740px;background:#ffffff;color:#1e293b;padding:8px;font-family:'Inter',system-ui,sans-serif;"><style>${REPORT_SHARED_CSS}</style>${bodyHtml}</div>`;
       try {
         const pdfBlob = await window.html2pdf().set({
-          margin: [10, 10, 12, 10], filename: fileName,
-          image: { type: 'jpeg', quality: 0.9 },
-          html2canvas: { scale: 2, useCORS: true, logging: false },
+          margin: [10, 10, 12, 10],
+          filename: fileName,
+          image: { type: 'jpeg', quality: 0.92 },
+          html2canvas: { scale: 2, useCORS: true, logging: false, scrollX: 0, scrollY: 0, backgroundColor: '#ffffff' },
           jsPDF: { unit: 'mm', format: 'letter', orientation: 'portrait' },
           pagebreak: { mode: ['css', 'legacy'] }
-        }).from(host).outputPdf('blob');
+        }).from(wrappedHtml, 'string').outputPdf('blob');
         const reportsFolderId = await getTaxYearDriveSubfolderId(taxYear, 'Reports');
         await uploadOrUpdateDriveFileInFolder(fileName, 'application/pdf', pdfBlob, reportsFolderId);
         if (noteEl) noteEl.innerHTML = `<span class="text-emerald-500 font-bold">✓ Archived styled PDF to Drive: ${fileName}</span>`;
       } catch (err) {
         if (noteEl) noteEl.innerHTML = `<span class="text-rose-400">Drive archive skipped: ${err.message}</span>`;
-      } finally { host.remove(); }
+      }
     }
 
     window.exportFlexibleAccountingPDF = async () => {
