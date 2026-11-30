@@ -7997,12 +7997,12 @@ const stripYrEl = document.getElementById('calStripYearLbl');
         if (canvasId === 'chartPageForecastCone') {
           const endT = cT[cT.length-1], endC = cC[cC.length-1], endR = cR[cR.length-1], endP = cP[cP.length-1];
           const el = document.getElementById('coneSummaryCards');
-          if (el) el.innerHTML = [
-	    { title:'Conservative (Target Pace)', net:endC, bonus:endC-endT, cls:'border-slate-500/30 bg-slate-500/10 text-slate-900 dark:text-slate-200' },            
-            { title:`Current Run-Rate (${fmtCurr(runRateDaily)}/d)`, net:endR, bonus:endR-endT, cls:'border-sky-500/30 bg-sky-500/10 text-sky-400' },
-            { title:`Record Peak Pace (${fmtCurr(peakDaily)}/d)`, net:endP, bonus:endP-endT, cls:'border-emerald-500/30 bg-emerald-500/10 text-emerald-400' }
-          ].map(s => `<div class="p-3 rounded-xl border ${s.cls}"><div class="text-[10px] font-bold uppercase tracking-wider opacity-80">${s.title}</div><div class="text-lg font-extrabold mono mt-0.5">${fmtCurr(s.net)}</div><div class="text-[11px] mono mt-0.5">Est. Bonus: <b>${s.bonus >= 0 ? '+' : ''}${fmtCurr(s.bonus)}</b></div></div>`).join('');
-        }
+         if (el) el.innerHTML = [
+            { title:'Conservative (Target Pace)', net:endC, bonus:endC-endT, cls:'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 text-slate-900 dark:text-white', titleCls:'text-slate-500 dark:text-slate-400' },
+            { title:`Current Run-Rate (${fmtCurr(runRateDaily)}/d)`, net:endR, bonus:endR-endT, cls:'border-sky-500/30 bg-sky-500/10 text-sky-600 dark:text-sky-400', titleCls:'opacity-80' },
+            { title:`Record Peak Pace (${fmtCurr(peakDaily)}/d)`, net:endP, bonus:endP-endT, cls:'border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400', titleCls:'opacity-80' }
+          ].map(s => `<div class="p-3 rounded-xl border ${s.cls}"><div class="text-[10px] font-bold uppercase tracking-wider ${s.titleCls}">${s.title}</div><div class="text-lg font-extrabold mono mt-0.5">${fmtCurr(s.net)}</div><div class="text-[11px] mono mt-0.5">Est. Bonus: <b>${s.bonus >= 0 ? '+' : ''}${fmtCurr(s.bonus)}</b></div></div>`).join('');        
+}
       } else if (chartKey === 'annualSalaryCone') {
         let aT=[0],aA=[0],aC=[0],aR=[0],aP=[0],remTot=0;
         calcCur.forEach((m,i)=>{
@@ -8022,10 +8022,10 @@ const stripYrEl = document.getElementById('calStripYearLbl');
           const endP = aP[aP.length-1] + reconAndHsaOffset;
           const el = document.getElementById('annualConeSummaryCards');
           if (el) el.innerHTML = [
-            { title:'Conservative Annual Total', net:endC, bonus:endC-endT, cls:'border-slate-500/30 bg-slate-500/10 text-slate-900 dark:text-slate-200' },
-            { title:`Run-Rate Annual Total (${fmtCurr(runRateDaily)}/d)`, net:endR, bonus:endR-endT, cls:'border-sky-500/30 bg-sky-500/10 text-sky-400' },
-            { title:`Peak Pace Annual Total (${fmtCurr(peakDaily)}/d)`, net:endP, bonus:endP-endT, cls:'border-emerald-500/30 bg-emerald-500/10 text-emerald-400' }
-          ].map(s => `<div class="p-3 rounded-xl border ${s.cls}"><div class="text-[10px] font-bold uppercase tracking-wider opacity-80">${s.title}</div><div class="text-lg font-extrabold mono mt-0.5">${fmtCurr(s.net)}</div><div class="text-[11px] mono mt-0.5">vs Target: <b>${s.bonus >= 0 ? '+' : ''}${fmtCurr(s.bonus)}</b></div></div>`).join('');
+            { title:'Conservative Annual Total', net:endC, bonus:endC-endT, cls:'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 text-slate-900 dark:text-white', titleCls:'text-slate-500 dark:text-slate-400' },
+            { title:`Run-Rate Annual Total (${fmtCurr(runRateDaily)}/d)`, net:endR, bonus:endR-endT, cls:'border-sky-500/30 bg-sky-500/10 text-sky-600 dark:text-sky-400', titleCls:'opacity-80' },
+            { title:`Peak Pace Annual Total (${fmtCurr(peakDaily)}/d)`, net:endP, bonus:endP-endT, cls:'border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400', titleCls:'opacity-80' }
+          ].map(s => `<div class="p-3 rounded-xl border ${s.cls}"><div class="text-[10px] font-bold uppercase tracking-wider ${s.titleCls}">${s.title}</div><div class="text-lg font-extrabold mono mt-0.5">${fmtCurr(s.net)}</div><div class="text-[11px] mono mt-0.5">vs Target: <b>${s.bonus >= 0 ? '+' : ''}${fmtCurr(s.bonus)}</b></div></div>`).join('');
         }
       } else if (chartKey === 'quarterSeasonality') {
         const qKeys=['Q1','Q2','Q3','Q4'], qS=qKeys.map(qk=>{ const ns=[],bs=[]; Object.keys(state.years||{}).forEach(yr=>{ const q=calculateQuarterSummary(yr,qk,state.quarterOhipMode); if(q.activeMonthsCount===3&&q.displayNet>0){ns.push(q.displayNet);bs.push(q.displayBonus);} }); return {qKey:qk, avgNet:ns.length?ns.reduce((a,b)=>a+b,0)/ns.length:0, avgBonus:bs.length?bs.reduce((a,b)=>a+b,0)/bs.length:0, count:ns.length}; });
