@@ -937,29 +937,14 @@
 
       <!-- PAGE 4: FULL INTERACTIVE CALENDAR & ONTARIO STAT HOLIDAY SUITE -->
       <main id="pageCalendar" class="hidden max-w-7xl xl:max-w-[90%] 2xl:max-w-[1680px] w-full mx-auto px-3 sm:px-6 py-6 space-y-6">
-        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-5">
-          <div>
-            <div class="flex flex-wrap items-center gap-2.5">
-              <h2 class="text-2xl sm:text-3xl font-extrabold">Clinic Schedule & Vacation Planner</h2>
-              <span id="fullCalHeatmapBadge"></span>
-            </div>
-            <p id="fullCalLedgerSyncNotice" class="text-slate-500 mt-1 text-xs sm:text-sm">Click any date to adjust start/end times, pay classification (8hr/6hr/4hr), or add split-day events. Hover red bells (🔔) on due dates for compliance task details.</p>
-            <div id="gcalSyncStatusBanner" class="hidden mt-2 p-2.5 rounded-xl bg-sky-500/10 border border-sky-500/30 text-sky-400 text-xs font-semibold"></div>
-          </div>
-          <div class="flex flex-wrap items-center gap-2 self-start md:self-center">
-            <button onclick="window.jumpCalendarToToday()" class="px-3 py-2 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-800 hover:bg-brand-500/15 border border-slate-200 dark:border-slate-700 transition">Today</button>
-            <div class="inline-flex items-center rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-1 shadow-sm text-xs font-bold">
-              <button onclick="window.stepCalendarMonth(-1)" class="px-3 py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition">◀</button>
-              <span id="fullCalMonthTitle" class="px-4 py-1 mono text-sm sm:text-base min-w-[140px] text-center">October 2026</span>
-              <button onclick="window.stepCalendarMonth(1)" class="px-3 py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition">▶</button>
-            </div>
-          </div>
+        <div class="border-b border-slate-200 dark:border-slate-800 pb-4">
+          <h2 class="text-2xl sm:text-3xl font-extrabold">Clinic Schedule & Vacation Planner</h2>
+          <div id="gcalSyncStatusBanner" class="hidden mt-2 p-2.5 rounded-xl bg-sky-500/10 border border-sky-500/30 text-sky-400 text-xs font-semibold"></div>
         </div>
 
         <!-- COMPLIANCE, TASKS, STAT HOLIDAYS & GOOGLE SYNC BAR -->
         <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-3 text-xs">
           <div class="flex flex-wrap items-center gap-2">
-            <span class="px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-500 font-bold text-[10px] uppercase">Compliance, Tasks & Sync</span>
             <button type="button" onclick="window.openComplianceHolidaysModal('tasks')" class="px-3 py-1.5 rounded-xl font-bold bg-amber-500/15 text-amber-500 hover:bg-amber-500 hover:text-slate-950 border border-amber-500/30 transition">
               🔔 Manage Tasks & Stat Holidays
             </button>
@@ -1019,8 +1004,21 @@
           </div>
         </div>
 
+<!-- 12-Month Vacation Heatmap Quick-Jump Strip -->
+        <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-3.5 shadow-sm space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span class="font-bold text-slate-500 uppercase tracking-wider text-[11px]">12-Month Historical Earnings & Vacation Heatmap (<span id="calStripYearLbl">2026</span>)</span>
+            <div class="flex items-center gap-2 text-[10px] font-bold">
+              <span class="px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-500 border border-emerald-500/30">🟢 Slower (Best for Vacation)</span>
+              <span class="px-2 py-0.5 rounded-md bg-brand-500/15 text-brand-400 border border-brand-500/30">🔵 Normal Pace</span>
+              <span class="px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-500 border border-rose-500/30">🔴 Peak Income (Avoid Time Off)</span>
+            </div>
+          </div>
+          <div id="calMonthJumpStrip" class="grid grid-cols-4 sm:grid-cols-6 lg:grid-cols-12 gap-1.5"></div>
+        </div>
+
         <!-- Main Calendar Grid + Right Sidebar Breakdown -->
-        <div class="grid grid-cols-1 xl:grid-cols-4 gap-6 items-start">
+        <div class="grid grid-cols-1 xl:grid-cols-4 gap-6 items-start">        
           <div class="xl:col-span-3 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-2.5 sm:p-5 shadow-sm">
             <div class="grid grid-cols-7 gap-1 sm:gap-1.5 text-center text-[10px] sm:text-[11px] font-bold uppercase text-slate-400 pb-2 border-b border-slate-100 dark:border-slate-800 mb-2">
               <div>Sun</div><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div>
@@ -5743,10 +5741,34 @@
       const yearStr = state.currentYear;
       const mIdx = calendarMonthIdx;
 
-      document.getElementById('fullCalMonthTitle').textContent = `${monthNamesFull[mIdx]} ${yearStr}`;
-      document.getElementById('fullCalHeatmapBadge').innerHTML = getMonthHeatmapBadgeHtml(mIdx);
+const stripYrEl = document.getElementById('calStripYearLbl');
+      if (stripYrEl) stripYrEl.textContent = yearStr;
 
-      const corpRemToggle = document.getElementById('calIncludeCorpRemindersToggle');
+      const nowDt = new Date();
+      const isCurrentRealYear = String(nowDt.getFullYear()) === String(yearStr);
+      const realTodayMonthIdx = nowDt.getMonth();
+      const histStats = computeHistoricalMonthlyDailyAverages();
+      const stripEl = document.getElementById('calMonthJumpStrip');
+      if (stripEl) {
+        stripEl.innerHTML = MONTH_SHORT_LIST.map((mShort, idx) => {
+          const h = histStats[idx];
+          const isCur = idx === mIdx;
+          const isTodayMonth = isCurrentRealYear && idx === realTodayMonthIdx;
+          const dotColor = h.grade === 'green' ? 'bg-emerald-500' : (h.grade === 'red' ? 'bg-rose-500' : (h.grade === 'blue' ? 'bg-brand-500' : 'bg-slate-400'));
+          const todayOutline = isTodayMonth && !isCur ? 'ring-2 ring-emerald-500 border-emerald-500' : '';
+          return `
+            <button type="button" onclick="window.selectCalendarMonth(${idx})" class="p-2 rounded-xl border text-left transition flex flex-col justify-between ${isCur ? 'bg-brand-600 text-white border-brand-500 shadow-sm' : `bg-slate-50 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700 hover:bg-brand-500/10 ${todayOutline}`}">
+              <div class="flex items-center justify-between w-full">
+                <span class="font-extrabold text-xs">${mShort}</span>
+                <span class="w-2 h-2 rounded-full ${dotColor}"></span>
+              </div>
+              <div class="mono text-[10px] ${isCur ? 'text-brand-100' : 'text-slate-400'} mt-1 truncate">${h.avg > 0 ? `${fmtCurr(h.avg)}/d` : '—'}</div>
+            </button>
+          `;
+        }).join('');
+      }
+
+      const corpRemToggle = document.getElementById('calIncludeCorpRemindersToggle');      
       if (corpRemToggle) corpRemToggle.checked = !!state.settings?.includeCorpCalendarReminders;
 
       const { cellsHtml, stats } = buildCalendarGridCellsHtml(yearStr, mIdx, false);
@@ -7876,7 +7898,11 @@
         if (canvasId === 'chartPageAnnualSalaryCone') {
           document.getElementById('annualConeYearLbl').textContent = curYearStr;
           document.getElementById('annualRemainingDaysBadge').textContent = `${fmtNum(remTot, 1)} shifts remaining`;
-          const endT = aT[aT.length-1], endC = aC[aC.length-1], endR = aR[aR.length-1], endP = aP[aP.length-1];
+          const reconAndHsaOffset = (yrMetrics.qtrNetAdj || 0) + (yrMetrics.healthPaid || 0);
+          const endT = aT[aT.length-1];
+          const endC = aC[aC.length-1] + reconAndHsaOffset;
+          const endR = calculateYearTaxAndSalarySummary(curYearStr).estPredictedGrossSalary;
+          const endP = aP[aP.length-1] + reconAndHsaOffset;
           const el = document.getElementById('annualConeSummaryCards');
           if (el) el.innerHTML = [
             { title:'Conservative Annual Total', net:endC, bonus:endC-endT, cls:'border-slate-500/30 bg-slate-500/10 text-slate-300' },
@@ -7891,7 +7917,7 @@
           const best = qS.slice().sort((a,b)=>b.avgNet-a.avgNet)[0];
           const badge = document.getElementById('bestSeasonalityBadge'); if (badge) badge.textContent = best && best.avgNet > 0 ? `Top Quarter: ${best.qKey} (${fmtCurr0(best.avgNet)})` : 'Top Quarter: —';
           const el = document.getElementById('seasonalitySummaryCards');
-          if (el) el.innerHTML = qS.map(s => `<div class="p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60"><div class="text-[10px] font-bold uppercase text-slate-400">${s.qKey} (${s.count} full)</div><div class="text-base font-extrabold mono text-brand-500 mt-0.5">${fmtCurr(s.avgNet)}</div><div class="text-[11px] mono text-emerald-500">Avg Bonus: ${s.avgBonus >= 0 ? '+' : ''}${fmtCurr(s.avgBonus)}</div></div>`).join('');
+          if (el) el.innerHTML = qS.map(s => `<div class="p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60"><div class="text-[10px] font-bold uppercase text-slate-400">${s.qKey} (${s.count} full)</div><div class="text-base font-extrabold mono text-slate-900 dark:text-white mt-0.5">${fmtCurr(s.avgNet)}</div><div class="text-[11px] mono text-emerald-500">Avg Bonus: ${s.avgBonus >= 0 ? '+' : ''}${fmtCurr(s.avgBonus)}</div></div>`).join('');
         }
       } else if (chartKey === 'timeOffBreakdown') { syncTimeOffChartModeButtons(); const ay=getWorkedYearsList(); applyMultiYearScrollWidth(canvasId,ay.length); const vA=[],sA=[],cA=[],eA=[]; ay.forEach(yr=>{ let v=0,s=0,cl=0,e=0; for(let m=0;m<12;m++){ const st=getCalendarMonthStats(yr,m); v+=st.vacationCount; s+=st.sickCount; cl+=st.closedCount; e+=st.eventCount; } vA.push(v); sA.push(s); cA.push(cl); eA.push(e); }); chartsObj[canvasId] = new Chart(canvasEl, { type:'bar', data:{ labels:ay, datasets:[{label:'Vacation',data:vA,backgroundColor:'rgba(16,185,129,0.85)',stack:'s'},{label:'Sick',data:sA,backgroundColor:'rgba(245,158,11,0.85)',stack:'s'},{label:'Closed',data:cA,backgroundColor:'rgba(244,63,94,0.85)',stack:'s'},{label:'CE',data:eA,backgroundColor:'rgba(168,85,247,0.85)',stack:'s'}] }, options:{ responsive:true, maintainAspectRatio:false, scales:{ x:{stacked:true,grid:{display:false},ticks:{color:'#94a3b8'}}, y:{stacked:true,grid:{display:false},ticks:{color:'#94a3b8'}} } } }); }
       else if (chartKey === 'daysWorkedTrend') { const ay=getWorkedYearsList(); applyMultiYearScrollWidth(canvasId,ay.length); chartsObj[canvasId] = new Chart(canvasEl, { type:'bar', data:{ labels:ay, datasets:[{label:'Days Worked',data:ay.map(yr=>Number(getYearMetrics(yr,11).ytdDaysWorked.toFixed(2))),backgroundColor:'rgba(99,102,241,0.85)',borderRadius:6}] }, options:{ responsive:true, maintainAspectRatio:false, scales:noGridScale } }); }
