@@ -7611,25 +7611,78 @@ const stripYrEl = document.getElementById('calStripYearLbl');
       .receipt-stack-2up{display:flex;flex-direction:column;gap:10px;}
                  .receipt-card{border:1px solid #cbd5e1;border-radius:8px;padding:8px;background:#fff;page-break-inside:avoid;break-inside:avoid;}
                  .receipt-card-hdr{display:flex;justify-content:space-between;gap:6px;font-size:9.5px;font-weight:700;color:#0f172a;border-bottom:1px solid #f1f5f9;padding-bottom:4px;margin-bottom:6px;}
-                 .receipt-img-vertical{width:auto;max-width:100%;height:auto;max-height:300px;border-radius:4px;display:block;margin:0 auto;}      
+                 .receipt-img-vertical{width:auto;max-width:100%;height:auto;max-height:300px;border-radius:4px;display:block;margin:0 auto;}
+      .preview-toolbar{position:sticky;top:0;z-index:50;display:flex;align-items:center;justify-content:space-between;background:#0f172a;color:#f8fafc;padding:10px 16px;margin-bottom:14px;border-radius:8px;}
+      .preview-print-btn{background:#4f46e5;color:#fff;border:none;padding:7px 14px;border-radius:6px;font-weight:700;font-size:12px;cursor:pointer;}
+      @media print{.no-print{display:none!important;}}
     `;
 
-    async function archiveStyledHtmlPdfToDrive(taxYear, fileName, bodyHtml) {
+    async function archiveStyledHtmlPdfToDrive(taxYear, fileName, tablesOnlyHtml, appendixItems = []) {
       if (typeof window.html2pdf !== 'function') return;
       const token = await ensureValidGoogleToken(false);
       if (!token) return;
       const noteEl = document.getElementById('expPdfArchiveNote');
       if (noteEl) noteEl.innerHTML = `<span class="text-sky-400 font-semibold">Archiving styled PDF to Drive...</span>`;
-      const wrappedHtml = `<div style="width:740px;background:#ffffff;color:#1e293b;padding:8px;font-family:'Inter',system-ui,sans-serif;"><style>${REPORT_SHARED_CSS}</style>${bodyHtml}</div>`;
+      const wrappedHtml = `<div style="width:740px;background:#ffffff;color:#1e293b;padding:8px;font-family:'Inter',system-ui,sans-serif;"><style>${REPORT_SHARED_CSS}</style>${tablesOnlyHtml}</div>`;
+      const getImgDims = (src) => new Promise((res) => {
+        const im = new Image();
+        im.onload = () => res({ w: im.naturalWidth || 800, h: im.naturalHeight || 1000 });
+        im.onerror = () => res({ w: 800, h: 1000 });
+        im.src = src;
+      });
       try {
-        const pdfBlob = await window.html2pdf().set({
+        const pdf = await window.html2pdf().set({
           margin: [10, 10, 12, 10],
           filename: fileName,
           image: { type: 'jpeg', quality: 0.92 },
           html2canvas: { scale: 2, useCORS: true, logging: false, scrollX: 0, scrollY: 0, backgroundColor: '#ffffff' },
           jsPDF: { unit: 'mm', format: 'letter', orientation: 'portrait' },
-          pagebreak: { mode: ['css', 'legacy'], before: '.pdf-page-break', avoid: ['.receipt-card', 'tr'] }
-        }).from(wrappedHtml, 'string').outputPdf('blob');
+          pagebreak: { mode: ['css', 'legacy'], avoid: ['tr'] }
+        }).from(wrappedHtml, 'string').toPdf().get('pdf');
+
+        for (let i = 0; i < appendixItems.length; i += 2) {
+          pdf.addPage();
+          let startY = 12;
+          if (i === 0) {
+            pdf.setFont('helvetica', 'bold');
+            pdf.setFontSize(10);
+            pdf.setTextColor(51, 65, 85);
+            pdf.text(`APPENDIX: ATTACHED RECEIPTS & STATEMENTS (${appendixItems.length})`, 12, 15);
+            startY = 20;
+          }
+          const pair = appendixItems.slice(i, i + 2);
+          const cardW = 191.9, cardH = 118, gap = 6;
+          for (let j = 0; j < pair.length; j++) {
+            const item = pair[j], cy = startY + j * (cardH + gap);
+            pdf.setDrawColor(203, 213, 225);
+            pdf.setLineWidth(0.3);
+            pdf.roundedRect(12, cy, cardW, cardH, 2, 2);
+            pdf.setFont('helvetica', 'bold');
+            pdf.setFontSize(9);
+            pdf.setTextColor(15, 23, 42);
+            pdf.text(`${item.section} #${item.idx} — ${item.merchant} (${item.date})`, 15, cy + 6.5);
+            pdf.text(fmtCurr(item.amount), 12 + cardW - 3, cy + 6.5, { align: 'right' });
+            pdf.setDrawColor(241, 245, 249);
+            pdf.line(14, cy + 9, 12 + cardW - 2, cy + 9);
+            if (item.images && item.images.length) {
+              const src = item.images[0], dims = await getImgDims(src);
+              const maxW = cardW - 8, maxH = cardH - 14;
+              const ratio = Math.min(maxW / dims.w, maxH / dims.h);
+              const drawW = dims.w * ratio, drawH = dims.h * ratio;
+              const drawX = 12 + (cardW - drawW) / 2;
+              const drawY = cy + 11 + (maxH - drawH) / 2;
+              const imgFmt = src.startsWith('data:image/png') ? 'PNG' : 'JPEG';
+              pdf.addImage(src, imgFmt, drawX, drawY, drawW, drawH);
+            } else {
+              pdf.setFont('helvetica', 'normal');
+              pdf.setFontSize(9);
+              pdf.setTextColor(100, 116, 139);
+              pdf.text(`Stored on Drive: ${item.fileName}`, 15, cy + 18);
+            }
+          }
+        }
+
+        const pdfBlob = pdf.output('blob');
         const reportsFolderId = await getTaxYearDriveSubfolderId(taxYear, 'Reports');
         await uploadOrUpdateDriveFileInFolder(fileName, 'application/pdf', pdfBlob, reportsFolderId);
         if (noteEl) noteEl.innerHTML = `<span class="text-emerald-500 font-bold">✓ Archived styled PDF to Drive: ${fileName}</span>`;
@@ -7664,12 +7717,13 @@ const stripYrEl = document.getElementById('calStripYearLbl');
 
       const incomeSectionHtml = includeIncome ? `<div class="sec-title">Itemized Income Paid — Tax Year ${yr}</div><table><thead><tr><th class="idx">#</th><th>Date</th><th>Source &amp; Description</th><th class="ctr">Receipt Attached</th><th class="num">Amount Paid (CAD)</th></tr></thead><tbody>${incInfo.entries.length ? incInfo.entries.map((item, idx) => `<tr><td class="idx">${idx + 1}</td><td class="mono">${item.date}</td><td><div class="prov">${item.merchant || 'Brockville Optometric Centre'}</div><div class="sub">${item.note || 'Pay / Draw'}</div></td><td class="ctr bold">${getEntryReceiptsList(item).length > 0 ? 'Yes' : 'No'}</td><td class="num bold">${fmtCurr(item.amount)}</td></tr>`).join('') : `<tr><td colspan="4"><strong>${yr} Annual Total Paid</strong></td><td class="num bold">${fmtCurr(incInfo.totalFallbackYtdPaid)}</td></tr>`}<tr class="totals-row"><td colspan="4">Total Income Paid (Tax Year ${yr})</td><td class="num">${fmtCurr(incInfo.effectiveTotalPaid)}</td></tr></tbody></table>` : '';
       const catSummaryRowsHtml = Object.keys(categoryTotalsMap).map(k => `<tr><td>${categoryTotalsMap[k].name} <span class="sub">(${categoryTotalsMap[k].count})</span></td><td class="num bold">${fmtCurr(categoryTotalsMap[k].total)}</td></tr>`).join('');
-      const reportBodyHtml = `${buildReportHeaderHtml(scopeTitle)}${incomeSectionHtml}<div class="sec-title">Itemized Expenses (${filtered.length})</div><table><thead><tr><th class="idx">#</th><th>Date</th><th>Merchant &amp; Notes</th><th>CRA Category</th><th class="ctr">Receipt Attached</th><th class="num">Deductible (CAD)</th></tr></thead><tbody>${expenseRowsHtml || '<tr><td colspan="6" style="text-align:center;color:#64748b;">No expense entries recorded.</td></tr>'}<tr class="totals-row"><td colspan="5">Total Selected Expenses (${yr})</td><td class="num">${fmtCurr(totalExpensesSum)}</td></tr></tbody></table><div style="page-break-inside:avoid;"><div class="sec-title">Summary by Category (${yr})</div><table class="summary-table"><thead><tr><th>Category</th><th class="num">Total (CAD)</th></tr></thead><tbody>${catSummaryRowsHtml}<tr class="totals-row"><td>Overall Total Expenses (${yr})</td><td class="num">${fmtCurr(totalExpensesSum)}</td></tr>${includeIncome ? `<tr class="summary-final"><td>Overall Total Income Paid (${yr})</td><td class="num">${fmtCurr(incInfo.effectiveTotalPaid)}</td></tr>` : ''}</tbody></table></div>${buildReceiptAppendixPrintHtml(allAppendix)}`;
+      const tablesOnlyHtml = `${buildReportHeaderHtml(scopeTitle)}${incomeSectionHtml}<div class="sec-title">Itemized Expenses (${filtered.length})</div><table><thead><tr><th class="idx">#</th><th>Date</th><th>Merchant &amp; Notes</th><th>CRA Category</th><th class="ctr">Receipt Attached</th><th class="num">Deductible (CAD)</th></tr></thead><tbody>${expenseRowsHtml || '<tr><td colspan="6" style="text-align:center;color:#64748b;">No expense entries recorded.</td></tr>'}<tr class="totals-row"><td colspan="5">Total Selected Expenses (${yr})</td><td class="num">${fmtCurr(totalExpensesSum)}</td></tr></tbody></table><div style="page-break-inside:avoid;"><div class="sec-title">Summary by Category (${yr})</div><table class="summary-table"><thead><tr><th>Category</th><th class="num">Total (CAD)</th></tr></thead><tbody>${catSummaryRowsHtml}<tr class="totals-row"><td>Overall Total Expenses (${yr})</td><td class="num">${fmtCurr(totalExpensesSum)}</td></tr>${includeIncome ? `<tr class="summary-final"><td>Overall Total Income Paid (${yr})</td><td class="num">${fmtCurr(incInfo.effectiveTotalPaid)}</td></tr>` : ''}</tbody></table></div>`;
+      const reportBodyHtml = `${tablesOnlyHtml}${buildReceiptAppendixPrintHtml(allAppendix)}`;
 
-      archiveStyledHtmlPdfToDrive(yr, `OptoTrack_${yr}_${scope}_${includeIncome ? 'WithIncome' : 'NoIncome'}.pdf`, reportBodyHtml);
+      archiveStyledHtmlPdfToDrive(yr, `OptoTrack_${yr}_${scope}_${includeIncome ? 'WithIncome' : 'NoIncome'}.pdf`, tablesOnlyHtml, allAppendix);
       const printWin = window.open('', '_blank', 'width=920,height=1080');
       if (!printWin) { alert('Please allow pop-ups to generate the PDF report.'); return; }
-      printWin.document.write(`<!DOCTYPE html><html><head><meta charset="UTF-8" /><title>${scopeTitle}</title><style>${REPORT_SHARED_CSS}</style></head><body>${reportBodyHtml}<script>window.onload=()=>{setTimeout(()=>{window.print();},350);};<\/script></body></html>`);
+      printWin.document.write(`<!DOCTYPE html><html><head><meta charset="UTF-8" /><title>${scopeTitle}</title><style>${REPORT_SHARED_CSS}</style></head><body><div class="preview-toolbar no-print"><strong>${scopeTitle}</strong><button class="preview-print-btn" onclick="window.print()">🖨️ Print / Save PDF</button></div>${reportBodyHtml}</body></html>`);
       printWin.document.close();
     };
 
@@ -7688,12 +7742,13 @@ const stripYrEl = document.getElementById('calStripYearLbl');
         return `<tr><td class="idx">${idx + 1}</td><td class="mono">${e.date}</td><td><div class="prov">${e.provider}</div><div class="sub">${e.coverageNote || 'Medical & Health'}</div></td><td class="ctr bold">${getEntryReceiptsList(e).length > 0 ? 'Yes' : 'No'}</td><td class="num">${fmtCurr(e.hst)}</td><td class="num">${fmtCurr(e.totalExpense)}</td>${insCols}<td class="num bold">${fmtCurr(e.leftOver)}</td></tr>`;
       }).join('');
       const reportTitle = `Medical & Health (HSA) Expense Report — Tax Year ${yr}`;
-      const reportBodyHtml = `${buildReportHeaderHtml(reportTitle)}<table><thead><tr><th class="idx">#</th><th>Date</th><th>Provider &amp; Notes</th><th class="ctr">Receipt Attached</th><th class="num">HST</th><th class="num">Total</th>${insurers.map(i => `<th class="num">${i}</th>`).join('')}<th class="num">Left Over</th></tr></thead><tbody>${rowsHtml}<tr class="totals-row"><td colspan="4">Totals (${entries.length})</td><td class="num">${fmtCurr(sumHst)}</td><td class="num">${fmtCurr(sumTotal)}</td>${insurers.map(i => `<td class="num">${fmtCurr(sumByInsurer[i])}</td>`).join('')}<td class="num">${fmtCurr(sumLeftOver)}</td></tr></tbody></table><table class="summary-table"><tbody><tr><td>Total Medical &amp; Health Expenses</td><td class="num bold">${fmtCurr(sumTotal)}</td></tr>${insurers.map(i => `<tr><td>Less: Reimbursed by ${i}</td><td class="num">-${fmtCurr(sumByInsurer[i])}</td></tr>`).join('')}<tr class="summary-final"><td>Net HSA Reimbursement Claim</td><td class="num">${fmtCurr(sumLeftOver)}</td></tr></tbody></table>${buildReceiptAppendixPrintHtml(hsaAppendix)}`;
+     const tablesOnlyHtml = `${buildReportHeaderHtml(reportTitle)}<table><thead><tr><th class="idx">#</th><th>Date</th><th>Provider &amp; Notes</th><th class="ctr">Receipt Attached</th><th class="num">HST</th><th class="num">Total</th>${insurers.map(i => `<th class="num">${i}</th>`).join('')}<th class="num">Left Over</th></tr></thead><tbody>${rowsHtml}<tr class="totals-row"><td colspan="4">Totals (${entries.length})</td><td class="num">${fmtCurr(sumHst)}</td><td class="num">${fmtCurr(sumTotal)}</td>${insurers.map(i => `<td class="num">${fmtCurr(sumByInsurer[i])}</td>`).join('')}<td class="num">${fmtCurr(sumLeftOver)}</td></tr></tbody></table><table class="summary-table"><tbody><tr><td>Total Medical &amp; Health Expenses</td><td class="num bold">${fmtCurr(sumTotal)}</td></tr>${insurers.map(i => `<tr><td>Less: Reimbursed by ${i}</td><td class="num">-${fmtCurr(sumByInsurer[i])}</td></tr>`).join('')}<tr class="summary-final"><td>Net HSA Reimbursement Claim</td><td class="num">${fmtCurr(sumLeftOver)}</td></tr></tbody></table>`;
+      const reportBodyHtml = `${tablesOnlyHtml}${buildReceiptAppendixPrintHtml(hsaAppendix)}`;
 
-      archiveStyledHtmlPdfToDrive(yr, `OptoTrack_${yr}_HSA_Report.pdf`, reportBodyHtml);
+      archiveStyledHtmlPdfToDrive(yr, `OptoTrack_${yr}_HSA_Report.pdf`, tablesOnlyHtml, hsaAppendix);
       const printWin = window.open('', '_blank', 'width=920,height=1080');
-      if (!printWin) { alert('Please allow pop-ups to generate the PDF.'); return; }
-      printWin.document.write(`<!DOCTYPE html><html><head><meta charset="UTF-8" /><title>${reportTitle}</title><style>${REPORT_SHARED_CSS}</style></head><body>${reportBodyHtml}<script>window.onload=()=>{setTimeout(()=>{window.print();},350);};<\/script></body></html>`);
+      if (!printWin) { alert('Please allow pop-ups to generate the PDF report.'); return; }
+      printWin.document.write(`<!DOCTYPE html><html><head><meta charset="UTF-8" /><title>${reportTitle}</title><style>${REPORT_SHARED_CSS}</style></head><body><div class="preview-toolbar no-print"><strong>${reportTitle}</strong><button class="preview-print-btn" onclick="window.print()">🖨️ Print / Save PDF</button></div>${reportBodyHtml}</body></html>`);
       printWin.document.close();
     };
 
