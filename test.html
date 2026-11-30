@@ -6639,11 +6639,26 @@ const stripYrEl = document.getElementById('calStripYearLbl');
         bodyEl.innerHTML = `<div class="w-full flex flex-col items-center"><img src="${stored.dataUrl}" class="w-auto max-w-full h-auto rounded-lg shadow border border-slate-700" alt="Receipt" /></div>`;
         return;
       }
-      if (driveFileId) {
+     if (driveFileId) {
+        await ensureValidGoogleToken(false) || await ensureValidGoogleToken(true);
         await window.previewDriveFileInApp(driveFileId, title, stored?.mimeType || '', driveUrl);
         return;
       }
-      bodyEl.innerHTML = `<div class="text-xs text-slate-400 p-6 text-center">Receipt preview not found in local cache.</div>`;
+      const token = await ensureValidGoogleToken(false);
+      if (token && sub) {
+        try {
+          const folderId = await getTaxYearDriveSubfolderId(state.currentYear, 'Expenses');
+          const datePrefix = sub.split('•')[0].trim();
+          const q = encodeURIComponent(`'${folderId}' in parents and name contains '${datePrefix}' and trashed = false`);
+          const res = await fetchDriveWithAutoRefresh(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name,mimeType,webViewLink)`);
+          const { files } = res.ok ? await res.json() : { files: [] };
+          if (files && files.length > 0) {
+            await window.previewDriveFileInApp(files[0].id, files[0].name, files[0].mimeType || '', files[0].webViewLink || '');
+            return;
+          }
+        } catch (e) {}
+      }
+      bodyEl.innerHTML = `<div class="text-xs text-slate-400 p-6 text-center space-y-2"><div>Receipt not in this browser's local cache yet.</div><div>If it was uploaded on another URL/device, click <b>Sync / Browse Drive</b> in the Drive Explorer tab first so OptoTrack can pull it from Google Drive.</div></div>`;
     };
 
     window.previewDriveFileInApp = async (fileId, fileName, mimeType = '', webViewLink = '') => {
@@ -7493,8 +7508,12 @@ const stripYrEl = document.getElementById('calStripYearLbl');
       `;
     }
 
-    async function collectReceiptAppendixItems(entriesList, sectionLabel = 'Expense') {
+   async function collectReceiptAppendixItems(entriesList, sectionLabel = 'Expense') {
       const items = [];
+      const anyNeedsDrive = entriesList.some(e => getEntryReceiptsList(e).some(r => r.driveFileId));
+      if (anyNeedsDrive && !driveAccessToken) {
+        await ensureValidGoogleToken(false) || await ensureValidGoogleToken(true);
+      }
       for (let i = 0; i < entriesList.length; i++) {
         const e = entriesList[i], rcpts = getEntryReceiptsList(e);
         if (!rcpts.length) continue;
@@ -7583,7 +7602,7 @@ const stripYrEl = document.getElementById('calStripYearLbl');
           image: { type: 'jpeg', quality: 0.92 },
           html2canvas: { scale: 2, useCORS: true, logging: false, scrollX: 0, scrollY: 0, backgroundColor: '#ffffff' },
           jsPDF: { unit: 'mm', format: 'letter', orientation: 'portrait' },
-          pagebreak: { mode: ['css', 'legacy'], before: '.pdf-page-break', avoid: ['.receipt-card'] }
+          pagebreak: { mode: ['avoid-all', 'css'], before: '.pdf-page-break', avoid: ['.receipt-card'] }
         }).from(wrappedHtml, 'string').outputPdf('blob');
         const reportsFolderId = await getTaxYearDriveSubfolderId(taxYear, 'Reports');
         await uploadOrUpdateDriveFileInFolder(fileName, 'application/pdf', pdfBlob, reportsFolderId);
