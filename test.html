@@ -7596,7 +7596,7 @@ const stripYrEl = document.getElementById('calStripYearLbl');
       .sec-title{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:#334155;margin:12px 0 6px 0;}
       table{width:100%;border-collapse:collapse;margin-bottom:12px;}
       thead{display:table-header-group;}
-      tr{page-break-inside:avoid;}
+      tr,td{page-break-inside:avoid;break-inside:avoid;}
       th{background:#1e293b;color:#fff;font-size:10px;font-weight:700;text-align:left;padding:6px;border:1px solid #1e293b;}
       td{padding:5.5px 6px;border-bottom:1px solid #e2e8f0;vertical-align:top;font-size:10px;}
       .idx{width:24px;text-align:center;color:#64748b;font-weight:600;}
@@ -7637,7 +7637,7 @@ const stripYrEl = document.getElementById('calStripYearLbl');
           image: { type: 'jpeg', quality: 0.92 },
           html2canvas: { scale: 2, useCORS: true, logging: false, scrollX: 0, scrollY: 0, backgroundColor: '#ffffff' },
           jsPDF: { unit: 'mm', format: 'letter', orientation: 'portrait' },
-          pagebreak: { mode: ['css', 'legacy'], avoid: ['tr'] }
+          pagebreak: { mode: ['avoid-all', 'css', 'legacy'], avoid: ['tr', 'td'] }
         }).from(wrappedHtml, 'string').toPdf().get('pdf');
 
         for (let i = 0; i < appendixItems.length; i += 2) {
