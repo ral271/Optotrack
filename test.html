@@ -7577,7 +7577,7 @@ const stripYrEl = document.getElementById('calStripYearLbl');
       let html = '';
       for (let i = 0; i < appendixItems.length; i += 2) {
         const pair = appendixItems.slice(i, i + 2);
-        html += `<div class="html2pdf__page-break"></div><div style="page-break-before:always;break-before:page;">${i === 0 ? `<div class="sec-title" style="margin-top:0;">Appendix: Attached Receipts &amp; Statements (${appendixItems.length})</div>` : ''}<div class="receipt-stack-2up">${pair.map(item => `<div class="receipt-card" style="margin-bottom:10px;"><div class="receipt-card-hdr"><span>${item.section} #${item.idx} — ${item.merchant} (${item.date})</span><span class="mono">${fmtCurr(item.amount)}</span></div>${item.images.length ? item.images.slice(0, 1).map(src => `<img src="${src}" class="receipt-img-vertical" />`).join('') : `<div style="font-size:10px;color:#475569;padding:12px;">Stored on Drive: ${item.fileName}</div>`}</div>`).join('')}</div></div>`;
+       html += `<div class="pdf-page-break" style="page-break-before:always;break-before:page;">${i === 0 ? `<div class="sec-title" style="margin-top:0;">Appendix: Attached Receipts &amp; Statements (${appendixItems.length})</div>` : ''}<div class="receipt-stack-2up">${pair.map(item => `<div class="receipt-card" style="margin-bottom:10px;"><div class="receipt-card-hdr"><span>${item.section} #${item.idx} — ${item.merchant} (${item.date})</span><span class="mono">${fmtCurr(item.amount)}</span></div>${item.images.length ? item.images.slice(0, 1).map(src => `<img src="${src}" class="receipt-img-vertical" />`).join('') : `<div style="font-size:10px;color:#475569;padding:12px;">Stored on Drive: ${item.fileName}</div>`}</div>`).join('')}</div></div>`;
       }
       return html;
     }
@@ -7611,7 +7611,7 @@ const stripYrEl = document.getElementById('calStripYearLbl');
       .receipt-stack-2up{display:flex;flex-direction:column;gap:10px;}
                  .receipt-card{border:1px solid #cbd5e1;border-radius:8px;padding:8px;background:#fff;page-break-inside:avoid;break-inside:avoid;}
                  .receipt-card-hdr{display:flex;justify-content:space-between;gap:6px;font-size:9.5px;font-weight:700;color:#0f172a;border-bottom:1px solid #f1f5f9;padding-bottom:4px;margin-bottom:6px;}
-                 .receipt-img-vertical{width:auto;max-width:100%;height:auto;max-height:330px;border-radius:4px;display:block;margin:0 auto;}      
+                 .receipt-img-vertical{width:auto;max-width:100%;height:auto;max-height:300px;border-radius:4px;display:block;margin:0 auto;}      
     `;
 
     async function archiveStyledHtmlPdfToDrive(taxYear, fileName, bodyHtml) {
@@ -7628,7 +7628,7 @@ const stripYrEl = document.getElementById('calStripYearLbl');
           image: { type: 'jpeg', quality: 0.92 },
           html2canvas: { scale: 2, useCORS: true, logging: false, scrollX: 0, scrollY: 0, backgroundColor: '#ffffff' },
           jsPDF: { unit: 'mm', format: 'letter', orientation: 'portrait' },
-          pagebreak: { mode: ['avoid-all', 'css'], before: '.pdf-page-break', avoid: ['.receipt-card'] }
+          pagebreak: { mode: ['css', 'legacy'], before: '.pdf-page-break', avoid: ['.receipt-card', 'tr'] }
         }).from(wrappedHtml, 'string').outputPdf('blob');
         const reportsFolderId = await getTaxYearDriveSubfolderId(taxYear, 'Reports');
         await uploadOrUpdateDriveFileInFolder(fileName, 'application/pdf', pdfBlob, reportsFolderId);
