@@ -5614,9 +5614,13 @@
         const timeRangeStr = info.payHours > 0 && info.startTime && info.endTime ? `${info.startTime}–${info.endTime}` : '';
         const mobileLoggedNet = info.loggedShift ? `$${Math.round(Number(info.loggedShift.net) || 0)}` : '';
 
-        const dayTasks = tasksByDate[info.dateStr] || [];
-        const bellTooltip = dayTasks.map(t => `${t.title}${t.resolvedAmount !== null ? ' — ' + fmtCurr(t.resolvedAmount) : ''} (Due ${t.dueDate})`).join(' | ').replace(/"/g, '&quot;');
-        const redBellHtml = dayTasks.length ? `<span title="${bellTooltip}" class="text-rose-500 text-[10px] sm:text-xs leading-none shrink-0" style="filter: drop-shadow(0 0 2px rgba(244,63,94,0.45));">🔔</span>` : '';
+    const dayTasks = tasksByDate[info.dateStr] || [];
+        const bellTooltip = (dayTasks.length > 1
+          ? dayTasks.map((t, i) => `${i + 1}. ${t.title}${t.resolvedAmount !== null ? ' — ' + fmtCurr(t.resolvedAmount) : ''} (Due ${t.dueDate})`).join('&#10;')
+          : dayTasks.map(t => `${t.title}${t.resolvedAmount !== null ? ' — ' + fmtCurr(t.resolvedAmount) : ''} (Due ${t.dueDate})`).join('')
+        ).replace(/"/g, '&quot;');
+        const bellCountBadge = dayTasks.length > 1 ? `<span class="text-[8px] font-extrabold leading-none px-1 py-0.5 rounded-full bg-rose-500 text-white -ml-0.5">${dayTasks.length}</span>` : '';
+        const redBellHtml = dayTasks.length ? `<span title="${bellTooltip}" class="inline-flex items-center text-rose-500 text-[10px] sm:text-xs leading-none shrink-0" style="filter: drop-shadow(0 0 2px rgba(244,63,94,0.45));">🔔${bellCountBadge}</span>` : '';
         const statLeafHtml = info.statHolidayName ? `<span class="text-[9px] sm:text-[10px]" title="${info.statHolidayName}${info.statHolidaySkipped ? ' (Skipped — Working)' : ''}">🍁</span>` : '';
         const topRightIcons = `<div class="flex items-center gap-0.5 shrink-0">${redBellHtml}${statLeafHtml}</div>`;
 
